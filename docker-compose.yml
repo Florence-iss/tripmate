@@ -1,0 +1,24 @@
+# Runs PostgreSQL for local development and tests.
+# Start:  docker compose up -d
+# Stop:   docker compose down
+# Uses port 5433 on your Mac so it does not clash with any PostgreSQL you already run on 5432.
+services:
+  postgres:
+    image: postgres:16
+    container_name: tripmate-postgres
+    environment:
+      POSTGRES_DB: tripmate
+      POSTGRES_USER: tripmate
+      POSTGRES_PASSWORD: tripmate
+    ports:
+      - "5433:5432"
+    volumes:
+      - tripmate-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tripmate -d tripmate"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  tripmate-data:

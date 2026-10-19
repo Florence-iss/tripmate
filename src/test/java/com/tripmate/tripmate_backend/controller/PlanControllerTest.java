@@ -1,0 +1,61 @@
+package com.tripmate.tripmate_backend.controller;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+import com.tripmate.tripmate_backend.service.impl.PlanServiceImpl;
+
+@WebMvcTest(PlanController.class)
+@Import(PlanServiceImpl.class)
+class PlanControllerTest {
+
+	@Autowired
+	private MockMvc mockMvc;
+
+	@Test
+	void returnsOneDayPerTripDate() throws Exception {
+		mockMvc.perform(post("/plan")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"country": "Japan", "city": "Kyoto",
+						 "startDate": "2026-11-01", "endDate": "2026-11-03"}
+						"""))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.city").value("Kyoto"))
+				.andExpect(jsonPath("$.days.length()").value(3))
+				.andExpect(jsonPath("$.days[0].date").value("2026-11-01"))
+				.andExpect(jsonPath("$.days[0].stops[0].order").value(1))
+				.andExpect(jsonPath("$.days[0].budget.total.local").value(7700))
+				.andExpect(jsonPath("$.days[0].budget.total.sgd").value(69.30));
+	}
+
+	@Test
+	void rejectsMissingCity() throws Exception {
+		mockMvc.perform(post("/plan")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"country": "Japan", "startDate": "2026-11-01", "endDate": "2026-11-03"}
+						"""))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error").value("Invalid trip request"));
+	}
+
+	@Test
+	void rejectsEndDateBeforeStartDate() throws Exception {
+		mockMvc.perform(post("/plan")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"country": "Japan", "city": "Kyoto",
+						 "startDate": "2026-11-05", "endDate": "2026-11-01"}
+						"""))
+				.andExpect(status().isBadRequest());
+	}
+}

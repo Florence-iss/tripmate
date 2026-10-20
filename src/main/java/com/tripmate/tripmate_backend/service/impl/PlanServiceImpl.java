@@ -6,7 +6,10 @@ import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import com.tripmate.tripmate_backend.model.PlanRequest;
@@ -18,21 +21,52 @@ import com.tripmate.tripmate_backend.model.TripPlan.Food;
 import com.tripmate.tripmate_backend.model.TripPlan.Money;
 import com.tripmate.tripmate_backend.model.TripPlan.Stop;
 import com.tripmate.tripmate_backend.model.TripPlan.Weather;
+import com.tripmate.tripmate_backend.service.PlanGenerationException;
 import com.tripmate.tripmate_backend.service.PlanService;
+import com.tripmate.tripmate_backend.service.TripPlannerAi;
 
 /**
- * Builds a sample plan with fixed placeholder data (weeks 1–2).
- * Later this calls Bedrock, then checks places against Google Places.
+ * Creates the trip plan. With AI on, Claude drafts it and PlanDraftValidator checks it
+ * (one retry if the draft fails). With AI off, returns a fixed sample plan.
  */
 @Service
 public class PlanServiceImpl implements PlanService {
+
+	private static final Logger log = LoggerFactory.getLogger(PlanServiceImpl.class);
+	static final int MAX_AI_ATTEMPTS = 2;
 
 	// Placeholder rate: 1 local unit = 0.0090 SGD (roughly JPY). Real rates come in week 6.
 	private static final String SAMPLE_CURRENCY = "JPY";
 	private static final BigDecimal SAMPLE_RATE_TO_SGD = new BigDecimal("0.0090");
 
+	private final Optional<TripPlannerAi> ai;
+	private final PlanDraftValidator validator;
+
+	public PlanServiceImpl(Optional<TripPlannerAi> ai, PlanDraftValidator validator) {
+		this.ai = ai;
+		this.validator = validator;
+	}
+
 	@Override
 	public TripPlan createPlan(PlanRequest request) {
+		return ai.map(planner -> createAiPlan(planner, request)).orElseGet(() -> createSamplePlan(request));
+	}
+
+	private TripPlan createAiPlan(TripPlannerAi planner, PlanRequest request) {
+		InvalidPlanException lastProblem = null;
+		for (int attempt = 1; attempt <= MAX_AI_ATTEMPTS; attempt++) {
+			try {
+				return validator.toTripPlan(request, planner.draftPlan(request));
+			}
+			catch (InvalidPlanException e) {
+				lastProblem = e;
+				log.warn("AI plan attempt {} for {} rejected: {}", attempt, request.city(), e.getProblems());
+			}
+		}
+		throw new PlanGenerationException("The AI plan did not pass our checks", lastProblem);
+	}
+
+	private TripPlan createSamplePlan(PlanRequest request) {
 		int dayCount = (int) ChronoUnit.DAYS.between(request.startDate(), request.endDate()) + 1;
 		String city = request.city();
 

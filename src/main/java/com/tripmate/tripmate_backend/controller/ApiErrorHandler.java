@@ -2,6 +2,9 @@ package com.tripmate.tripmate_backend.controller;
 
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -9,9 +12,13 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import com.tripmate.tripmate_backend.service.PlanGenerationException;
+
 /** Turns bad requests into a clear 400 response the phone app can show. */
 @RestControllerAdvice
 public class ApiErrorHandler {
+
+	private static final Logger log = LoggerFactory.getLogger(ApiErrorHandler.class);
 
 	public record ApiError(String error, List<String> details) {
 	}
@@ -24,6 +31,13 @@ public class ApiErrorHandler {
 				.sorted()
 				.toList();
 		return new ApiError("Invalid trip request", details);
+	}
+
+	@ExceptionHandler(PlanGenerationException.class)
+	@ResponseStatus(HttpStatus.BAD_GATEWAY)
+	public ApiError handlePlanGeneration(PlanGenerationException ex) {
+		log.warn("Plan generation failed", ex);
+		return new ApiError("Could not create a plan right now", List.of("Please try again in a minute"));
 	}
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)

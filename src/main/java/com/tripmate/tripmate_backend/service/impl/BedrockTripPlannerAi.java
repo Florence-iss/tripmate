@@ -1,0 +1,99 @@
+package com.tripmate.tripmate_backend.service.impl;
+
+import java.time.temporal.ChronoUnit;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Service;
+
+import com.anthropic.bedrock.backends.BedrockMantleBackend;
+import com.anthropic.client.AnthropicClient;
+import com.anthropic.client.okhttp.AnthropicOkHttpClient;
+import com.anthropic.errors.AnthropicException;
+import com.anthropic.models.messages.MessageCreateParams;
+import com.anthropic.models.messages.StopReason;
+import com.anthropic.models.messages.StructuredMessage;
+import com.anthropic.models.messages.StructuredMessageCreateParams;
+import com.tripmate.tripmate_backend.model.AiPlanDraft;
+import com.tripmate.tripmate_backend.model.PlanRequest;
+import com.tripmate.tripmate_backend.service.PlanGenerationException;
+import com.tripmate.tripmate_backend.service.TripPlannerAi;
+
+import software.amazon.awssdk.regions.Region;
+
+/**
+ * Claude on Amazon Bedrock writes the draft plan as structured output (JSON matching AiPlanDraft).
+ * Only active when tripmate.ai.enabled=true. AWS credentials come from the normal AWS chain
+ * (env vars, ~/.aws profile, or the IAM role when deployed).
+ */
+@Service
+@ConditionalOnProperty(name = "tripmate.ai.enabled", havingValue = "true")
+public class BedrockTripPlannerAi implements TripPlannerAi {
+
+	private static final String SYSTEM_PROMPT = """
+			You are TripMate, a careful travel planner. You turn a city and dates into a realistic
+			day-by-day plan for a first-time visitor.
+
+			- Use only real places that exist today. Never invent a place; if unsure, choose a better-known one.
+			- Order each day's stops so travel between them is short, with realistic arrival times
+			  (allow for travel, meals and time spent at each place). Use 3 to 5 stops per day.
+			- Check each place is open on that weekday and date. Do not schedule a place on a day it is closed.
+			- Give opening hours, the adult entry fee in local currency (0 if free), and any limits a visitor
+			  must know: closed days, dress codes, last entry, booking needed, age or photo rules.
+			- Weather is the typical weather for that place and time of year, not a forecast.
+			- Food and transport costs are realistic mid-range estimates per person per day in local currency.
+			- Prices are estimates; they are checked against real data later.
+			""";
+
+	private final AnthropicClient client;
+	private final String model;
+
+	public BedrockTripPlannerAi(
+			@Value("${tripmate.ai.model}") String model,
+			@Value("${tripmate.ai.region}") String region) {
+		this.model = model;
+		this.client = AnthropicOkHttpClient.builder()
+				.backend(BedrockMantleBackend.builder().fromEnv().region(Region.of(region)).build())
+				.build();
+	}
+
+	@Override
+	public AiPlanDraft draftPlan(PlanRequest request) {
+		long days = ChronoUnit.DAYS.between(request.startDate(), request.endDate()) + 1;
+		String ask = """
+				Plan a %d-day trip to %s, %s from %s (%s) to %s (%s).
+				Return exactly %d days, numbered from 1, with dates in order.
+				""".formatted(days, request.city(), request.country(),
+				request.startDate(), request.startDate().getDayOfWeek(),
+				request.endDate(), request.endDate().getDayOfWeek(), days);
+
+		StructuredMessageCreateParams<AiPlanDraft> params = MessageCreateParams.builder()
+				.model(model)
+				.maxTokens(16000L)
+				.system(SYSTEM_PROMPT)
+				.outputConfig(AiPlanDraft.class)
+				.addUserMessage(ask)
+				.build();
+
+		StructuredMessage<AiPlanDraft> response;
+		try {
+			response = client.messages().create(params);
+		}
+		catch (AnthropicException e) {
+			throw new PlanGenerationException("Claude on Bedrock request failed: " + e.getMessage(), e);
+		}
+
+		StopReason stop = response.stopReason().orElse(null);
+		if (StopReason.REFUSAL.equals(stop)) {
+			throw new PlanGenerationException("Claude declined to plan this trip");
+		}
+		if (StopReason.MAX_TOKENS.equals(stop)) {
+			throw new PlanGenerationException("The plan was too long and got cut off");
+		}
+		return response.content().stream()
+				.flatMap(block -> block.text().stream())
+				.map(text -> text.text())
+				.findFirst()
+				.orElseThrow(() -> new PlanGenerationException("Claude returned no plan"));
+	}
+}

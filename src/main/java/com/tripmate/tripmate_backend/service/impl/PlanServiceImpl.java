@@ -25,12 +25,14 @@ import com.tripmate.tripmate_backend.model.TripPlan.Weather;
 import com.tripmate.tripmate_backend.service.PlaceVerifier;
 import com.tripmate.tripmate_backend.service.PlanGenerationException;
 import com.tripmate.tripmate_backend.service.PlanService;
+import com.tripmate.tripmate_backend.service.TripPlanEnricher;
 import com.tripmate.tripmate_backend.service.TripPlannerAi;
 
 /**
  * Creates the trip plan. With AI on: Claude drafts it, PlaceVerifier checks the places against
  * Google Places, then PlanDraftValidator checks the rest (one retry if it fails).
- * With AI off, returns a fixed sample plan.
+ * With AI off, returns a fixed sample plan. Either way, TripPlanEnricher then adds the live
+ * weather forecast and exchange rate.
  */
 @Service
 public class PlanServiceImpl implements PlanService {
@@ -45,16 +47,20 @@ public class PlanServiceImpl implements PlanService {
 	private final Optional<TripPlannerAi> ai;
 	private final PlaceVerifier placeVerifier;
 	private final PlanDraftValidator validator;
+	private final TripPlanEnricher enricher;
 
-	public PlanServiceImpl(Optional<TripPlannerAi> ai, PlaceVerifier placeVerifier, PlanDraftValidator validator) {
+	public PlanServiceImpl(Optional<TripPlannerAi> ai, PlaceVerifier placeVerifier, PlanDraftValidator validator,
+			TripPlanEnricher enricher) {
 		this.ai = ai;
 		this.placeVerifier = placeVerifier;
 		this.validator = validator;
+		this.enricher = enricher;
 	}
 
 	@Override
 	public TripPlan createPlan(PlanRequest request) {
-		return ai.map(planner -> createAiPlan(planner, request)).orElseGet(() -> createSamplePlan(request));
+		TripPlan plan = ai.map(planner -> createAiPlan(planner, request)).orElseGet(() -> createSamplePlan(request));
+		return enricher.enrich(plan);
 	}
 
 	private TripPlan createAiPlan(TripPlannerAi planner, PlanRequest request) {

@@ -19,12 +19,14 @@ import com.tripmate.tripmate_backend.model.PlanRequest;
 import com.tripmate.tripmate_backend.service.PlanGenerationException;
 import com.tripmate.tripmate_backend.service.TripPlannerAi;
 
+import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 
 /**
  * Claude on Amazon Bedrock writes the draft plan as structured output (JSON matching AiPlanDraft).
- * Only active when tripmate.ai.enabled=true. AWS credentials come from the normal AWS chain
- * (env vars, ~/.aws profile, or the IAM role when deployed).
+ * Only active when tripmate.ai.enabled=true. AWS credentials come from the profile named in
+ * tripmate.ai.aws-profile (in ~/.aws/credentials) if set, otherwise the normal AWS chain
+ * (env vars, default ~/.aws profile, or the IAM role when deployed).
  */
 @Service
 @ConditionalOnProperty(name = "tripmate.ai.enabled", havingValue = "true")
@@ -50,11 +52,15 @@ public class BedrockTripPlannerAi implements TripPlannerAi {
 
 	public BedrockTripPlannerAi(
 			@Value("${tripmate.ai.model}") String model,
-			@Value("${tripmate.ai.region}") String region) {
+			@Value("${tripmate.ai.region}") String region,
+			@Value("${tripmate.ai.aws-profile:}") String awsProfile) {
 		this.model = model;
-		this.client = AnthropicOkHttpClient.builder()
-				.backend(BedrockMantleBackend.builder().fromEnv().region(Region.of(region)).build())
-				.build();
+		BedrockMantleBackend.Builder backend = BedrockMantleBackend.builder().fromEnv().region(Region.of(region));
+		if (!awsProfile.isBlank()) {
+			// awsProfile(...) is ignored after fromEnv(), so pass that profile's credentials explicitly
+			backend.awsCredentialsProvider(ProfileCredentialsProvider.create(awsProfile));
+		}
+		this.client = AnthropicOkHttpClient.builder().backend(backend.build()).build();
 	}
 
 	@Override

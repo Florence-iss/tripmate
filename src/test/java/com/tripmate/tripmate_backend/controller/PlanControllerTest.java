@@ -9,8 +9,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.tripmate.tripmate_backend.service.PlaceVerifier;
 import com.tripmate.tripmate_backend.service.impl.PlanDraftValidator;
 import com.tripmate.tripmate_backend.service.impl.PlanServiceImpl;
 
@@ -20,6 +22,9 @@ class PlanControllerTest {
 
 	@Autowired
 	private MockMvc mockMvc;
+
+	@MockitoBean
+	private PlaceVerifier placeVerifier; // not used: AI is off in these tests
 
 	@Test
 	void returnsOneDayPerTripDate() throws Exception {

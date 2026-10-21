@@ -12,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import com.tripmate.tripmate_backend.model.AiPlanDraft;
 import com.tripmate.tripmate_backend.model.PlanRequest;
 import com.tripmate.tripmate_backend.model.TripPlan;
 import com.tripmate.tripmate_backend.model.TripPlan.Budget;
@@ -21,13 +22,15 @@ import com.tripmate.tripmate_backend.model.TripPlan.Food;
 import com.tripmate.tripmate_backend.model.TripPlan.Money;
 import com.tripmate.tripmate_backend.model.TripPlan.Stop;
 import com.tripmate.tripmate_backend.model.TripPlan.Weather;
+import com.tripmate.tripmate_backend.service.PlaceVerifier;
 import com.tripmate.tripmate_backend.service.PlanGenerationException;
 import com.tripmate.tripmate_backend.service.PlanService;
 import com.tripmate.tripmate_backend.service.TripPlannerAi;
 
 /**
- * Creates the trip plan. With AI on, Claude drafts it and PlanDraftValidator checks it
- * (one retry if the draft fails). With AI off, returns a fixed sample plan.
+ * Creates the trip plan. With AI on: Claude drafts it, PlaceVerifier checks the places against
+ * Google Places, then PlanDraftValidator checks the rest (one retry if it fails).
+ * With AI off, returns a fixed sample plan.
  */
 @Service
 public class PlanServiceImpl implements PlanService {
@@ -40,10 +43,12 @@ public class PlanServiceImpl implements PlanService {
 	private static final BigDecimal SAMPLE_RATE_TO_SGD = new BigDecimal("0.0090");
 
 	private final Optional<TripPlannerAi> ai;
+	private final PlaceVerifier placeVerifier;
 	private final PlanDraftValidator validator;
 
-	public PlanServiceImpl(Optional<TripPlannerAi> ai, PlanDraftValidator validator) {
+	public PlanServiceImpl(Optional<TripPlannerAi> ai, PlaceVerifier placeVerifier, PlanDraftValidator validator) {
 		this.ai = ai;
+		this.placeVerifier = placeVerifier;
 		this.validator = validator;
 	}
 
@@ -56,7 +61,8 @@ public class PlanServiceImpl implements PlanService {
 		InvalidPlanException lastProblem = null;
 		for (int attempt = 1; attempt <= MAX_AI_ATTEMPTS; attempt++) {
 			try {
-				return validator.toTripPlan(request, planner.draftPlan(request));
+				AiPlanDraft draft = placeVerifier.verify(request, planner.draftPlan(request));
+				return validator.toTripPlan(request, draft);
 			}
 			catch (InvalidPlanException e) {
 				lastProblem = e;

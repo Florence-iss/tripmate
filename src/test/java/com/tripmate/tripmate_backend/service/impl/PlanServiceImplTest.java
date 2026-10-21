@@ -16,12 +16,14 @@ import com.tripmate.tripmate_backend.model.AiPlanDraft;
 import com.tripmate.tripmate_backend.model.PlanRequest;
 import com.tripmate.tripmate_backend.model.TripPlan;
 import com.tripmate.tripmate_backend.model.TripPlan.Budget;
+import com.tripmate.tripmate_backend.service.PlaceVerifier;
 import com.tripmate.tripmate_backend.service.PlanGenerationException;
 import com.tripmate.tripmate_backend.service.TripPlannerAi;
 
 class PlanServiceImplTest {
 
 	private final PlanDraftValidator validator = new PlanDraftValidator();
+	private final PlaceVerifier noPlaceCheck = (request, draft) -> draft;
 
 	/** Returns the given drafts in order, one per call. */
 	private static TripPlannerAi fakeAi(AiPlanDraft... drafts) {
@@ -35,7 +37,7 @@ class PlanServiceImplTest {
 
 	@Test
 	void withoutAiReturnsOneSampleDayPerTripDate() {
-		TripPlan plan = new PlanServiceImpl(Optional.empty(), validator).createPlan(
+		TripPlan plan = new PlanServiceImpl(Optional.empty(), noPlaceCheck, validator).createPlan(
 				new PlanRequest("Japan", "Kyoto", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 2)));
 
 		assertThat(plan.days()).hasSize(2);
@@ -51,7 +53,7 @@ class PlanServiceImplTest {
 
 	@Test
 	void usesValidatedAiPlan() {
-		TripPlan plan = new PlanServiceImpl(Optional.of(fakeAi(TestDrafts.validKyoto())), validator)
+		TripPlan plan = new PlanServiceImpl(Optional.of(fakeAi(TestDrafts.validKyoto())), noPlaceCheck, validator)
 				.createPlan(KYOTO_2_DAYS);
 
 		assertThat(plan.days().get(0).stops().get(0).name()).isEqualTo("Kiyomizu-dera");
@@ -59,16 +61,39 @@ class PlanServiceImplTest {
 
 	@Test
 	void retriesOnceWhenFirstDraftFailsChecks() {
-		TripPlan plan = new PlanServiceImpl(Optional.of(fakeAi(WRONG_DAY_COUNT, TestDrafts.validKyoto())), validator)
+		TripPlan plan = new PlanServiceImpl(Optional.of(fakeAi(WRONG_DAY_COUNT, TestDrafts.validKyoto())), noPlaceCheck, validator)
 				.createPlan(KYOTO_2_DAYS);
 
 		assertThat(plan.days()).hasSize(2);
 	}
 
 	@Test
+	void checksPlacesBeforeValidating() {
+		// Google drops every stop on day 1, so the first draft fails and Claude is asked again
+		PlaceVerifier dropsDay1OnFirstCall = new PlaceVerifier() {
+			private int calls;
+
+			@Override
+			public AiPlanDraft verify(PlanRequest request, AiPlanDraft draft) {
+				if (calls++ > 0) {
+					return draft;
+				}
+				AiPlanDraft.Day d1 = draft.days().get(0);
+				AiPlanDraft.Day empty = new AiPlanDraft.Day(1, d1.date(), d1.weatherSummary(), d1.minTempC(),
+						d1.maxTempC(), List.of(), d1.foodLocal(), d1.transportLocal());
+				return TestDrafts.draft(List.of(empty, draft.days().get(1)));
+			}
+		};
+		TripPlan plan = new PlanServiceImpl(Optional.of(fakeAi(TestDrafts.validKyoto(), TestDrafts.validKyoto())),
+				dropsDay1OnFirstCall, validator).createPlan(KYOTO_2_DAYS);
+
+		assertThat(plan.days().get(0).stops()).isNotEmpty();
+	}
+
+	@Test
 	void givesUpAfterTwoBadDrafts() {
 		PlanServiceImpl service = new PlanServiceImpl(
-				Optional.of(fakeAi(WRONG_DAY_COUNT, WRONG_DAY_COUNT, TestDrafts.validKyoto())), validator);
+				Optional.of(fakeAi(WRONG_DAY_COUNT, WRONG_DAY_COUNT, TestDrafts.validKyoto())), noPlaceCheck, validator);
 
 		assertThatThrownBy(() -> service.createPlan(KYOTO_2_DAYS))
 				.isInstanceOf(PlanGenerationException.class)

@@ -4,6 +4,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigDecimal;
+import java.util.Optional;
+
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -17,10 +21,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.tripmate.tripmate_backend.service.PlaceVerifier;
 import com.tripmate.tripmate_backend.service.TripPlanEnricher;
 import com.tripmate.tripmate_backend.service.impl.PlanDraftValidator;
+import com.tripmate.tripmate_backend.service.impl.ExchangeRateClient;
 import com.tripmate.tripmate_backend.service.impl.PlanServiceImpl;
+import com.tripmate.tripmate_backend.service.impl.SamplePlanBuilder;
 
 @WebMvcTest(PlanController.class)
-@Import({ PlanServiceImpl.class, PlanDraftValidator.class })
+@Import({ PlanServiceImpl.class, PlanDraftValidator.class, SamplePlanBuilder.class })
 class PlanControllerTest {
 
 	@Autowired
@@ -28,6 +34,14 @@ class PlanControllerTest {
 
 	@MockitoBean
 	private PlaceVerifier placeVerifier; // not used: AI is off in these tests
+
+	@MockitoBean
+	private ExchangeRateClient rates;
+
+	@BeforeEach
+	void fixRate() {
+		org.mockito.Mockito.when(rates.toSgd("JPY")).thenReturn(Optional.of(new BigDecimal("0.009")));
+	}
 
 	@TestConfiguration
 	static class NoLiveData {

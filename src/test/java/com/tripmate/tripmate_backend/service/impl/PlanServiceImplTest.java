@@ -26,6 +26,7 @@ class PlanServiceImplTest {
 	private final PlanDraftValidator validator = new PlanDraftValidator();
 	private final PlaceVerifier noPlaceCheck = (request, draft) -> draft;
 	private final TripPlanEnricher noLiveData = p -> p;
+	private final SamplePlanBuilder samplePlan = TestDrafts.samplePlanBuilderAt("JPY", "0.009");
 
 	/** Returns the given drafts in order, one per call. */
 	private static TripPlannerAi fakeAi(AiPlanDraft... drafts) {
@@ -39,7 +40,7 @@ class PlanServiceImplTest {
 
 	@Test
 	void withoutAiReturnsOneSampleDayPerTripDate() {
-		TripPlan plan = new PlanServiceImpl(Optional.empty(), noPlaceCheck, validator, noLiveData).createPlan(
+		TripPlan plan = new PlanServiceImpl(Optional.empty(), noPlaceCheck, validator, noLiveData, samplePlan).createPlan(
 				new PlanRequest("Japan", "Kyoto", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 2)));
 
 		assertThat(plan.days()).hasSize(2);
@@ -55,7 +56,7 @@ class PlanServiceImplTest {
 
 	@Test
 	void usesValidatedAiPlan() {
-		TripPlan plan = new PlanServiceImpl(Optional.of(fakeAi(TestDrafts.validKyoto())), noPlaceCheck, validator, noLiveData)
+		TripPlan plan = new PlanServiceImpl(Optional.of(fakeAi(TestDrafts.validKyoto())), noPlaceCheck, validator, noLiveData, samplePlan)
 				.createPlan(KYOTO_2_DAYS);
 
 		assertThat(plan.days().get(0).stops().get(0).name()).isEqualTo("Kiyomizu-dera");
@@ -63,7 +64,7 @@ class PlanServiceImplTest {
 
 	@Test
 	void retriesOnceWhenFirstDraftFailsChecks() {
-		TripPlan plan = new PlanServiceImpl(Optional.of(fakeAi(WRONG_DAY_COUNT, TestDrafts.validKyoto())), noPlaceCheck, validator, noLiveData)
+		TripPlan plan = new PlanServiceImpl(Optional.of(fakeAi(WRONG_DAY_COUNT, TestDrafts.validKyoto())), noPlaceCheck, validator, noLiveData, samplePlan)
 				.createPlan(KYOTO_2_DAYS);
 
 		assertThat(plan.days()).hasSize(2);
@@ -87,7 +88,7 @@ class PlanServiceImplTest {
 			}
 		};
 		TripPlan plan = new PlanServiceImpl(Optional.of(fakeAi(TestDrafts.validKyoto(), TestDrafts.validKyoto())),
-				dropsDay1OnFirstCall, validator, noLiveData).createPlan(KYOTO_2_DAYS);
+				dropsDay1OnFirstCall, validator, noLiveData, samplePlan).createPlan(KYOTO_2_DAYS);
 
 		assertThat(plan.days().get(0).stops()).isNotEmpty();
 	}
@@ -95,7 +96,7 @@ class PlanServiceImplTest {
 	@Test
 	void givesUpAfterTwoBadDrafts() {
 		PlanServiceImpl service = new PlanServiceImpl(
-				Optional.of(fakeAi(WRONG_DAY_COUNT, WRONG_DAY_COUNT, TestDrafts.validKyoto())), noPlaceCheck, validator, noLiveData);
+				Optional.of(fakeAi(WRONG_DAY_COUNT, WRONG_DAY_COUNT, TestDrafts.validKyoto())), noPlaceCheck, validator, noLiveData, samplePlan);
 
 		assertThatThrownBy(() -> service.createPlan(KYOTO_2_DAYS))
 				.isInstanceOf(PlanGenerationException.class)

@@ -42,7 +42,8 @@ class LiveDataEnricherTest {
 
 	/** The free sample plan (local amounts: entry 1700, food 4500, transport 1500, total 7700 JPY). */
 	private static TripPlan samplePlan(LocalDate start, LocalDate end) {
-		return new PlanServiceImpl(Optional.empty(), (r, d) -> d, new PlanDraftValidator(), p -> p)
+		return new PlanServiceImpl(Optional.empty(), (r, d) -> d, new PlanDraftValidator(), p -> p,
+				TestDrafts.samplePlanBuilderAt("JPY", "0.009"))
 				.createPlan(new PlanRequest("Japan", "Kyoto", start, end));
 	}
 

@@ -18,6 +18,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.tripmate.tripmate_backend.config.SecurityConfig;
 import com.tripmate.tripmate_backend.service.PlaceVerifier;
 import com.tripmate.tripmate_backend.service.TripPlanEnricher;
 import com.tripmate.tripmate_backend.service.impl.PlanDraftValidator;
@@ -27,7 +28,8 @@ import com.tripmate.tripmate_backend.service.impl.PlanServiceImpl;
 import com.tripmate.tripmate_backend.service.impl.SamplePlanBuilder;
 
 @WebMvcTest(PlanController.class)
-@Import({ PlanServiceImpl.class, PlanDraftValidator.class, SamplePlanBuilder.class, DailyCostCalculator.class })
+@Import({ PlanServiceImpl.class, PlanDraftValidator.class, SamplePlanBuilder.class, DailyCostCalculator.class,
+		SecurityConfig.class })
 class PlanControllerTest {
 
 	@Autowired

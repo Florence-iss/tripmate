@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import com.tripmate.tripmate_backend.service.InvalidTripException;
 import com.tripmate.tripmate_backend.service.PlanGenerationException;
 
 /** Turns bad requests into a clear 400 response the phone app can show. */
@@ -38,6 +39,12 @@ public class ApiErrorHandler {
 	public ApiError handlePlanGeneration(PlanGenerationException ex) {
 		log.warn("Plan generation failed", ex);
 		return new ApiError("Could not create a plan right now", List.of("Please try again in a minute"));
+	}
+
+	@ExceptionHandler(InvalidTripException.class)
+	@ResponseStatus(HttpStatus.BAD_REQUEST)
+	public ApiError handleInvalidTrip(InvalidTripException ex) {
+		return new ApiError("Could not save this trip", List.of(ex.getMessage()));
 	}
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)

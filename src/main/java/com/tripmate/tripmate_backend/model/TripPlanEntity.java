@@ -13,7 +13,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** A saved trip plan (the trip_plans table). Used for saved trips from week 8. */
+/** A trip plan a user saved (the trip_plans table). The whole plan is stored as JSON. */
 @Entity
 @Table(name = "trip_plans")
 public class TripPlanEntity {
@@ -21,6 +21,10 @@ public class TripPlanEntity {
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
+
+	/** Supabase user id (the login ticket's "sub"). */
+	@Column(name = "user_id", nullable = false, length = 64)
+	private String userId;
 
 	@Column(nullable = false, length = 100)
 	private String country;
@@ -38,13 +42,16 @@ public class TripPlanEntity {
 	@Column(name = "plan_json", nullable = false)
 	private String planJson;
 
-	@Column(name = "created_at", nullable = false, insertable = false, updatable = false)
+	@Column(name = "created_at", nullable = false, updatable = false)
 	private OffsetDateTime createdAt;
 
 	protected TripPlanEntity() {
 	}
 
-	public TripPlanEntity(String country, String city, LocalDate startDate, LocalDate endDate, String planJson) {
+	public TripPlanEntity(String userId, String country, String city, LocalDate startDate, LocalDate endDate,
+			String planJson, OffsetDateTime createdAt) {
+		this.userId = userId;
+		this.createdAt = createdAt;
 		this.country = country;
 		this.city = city;
 		this.startDate = startDate;
@@ -54,6 +61,10 @@ public class TripPlanEntity {
 
 	public Long getId() {
 		return id;
+	}
+
+	public String getUserId() {
+		return userId;
 	}
 
 	public String getCountry() {

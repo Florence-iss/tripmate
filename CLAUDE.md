@@ -16,7 +16,9 @@ React Native (Expo) and calls this API.
 - Claude Opus 5.5 via the Anthropic Java SDK, using Anthropic's API with prepaid credits (writes the plan;
   Amazon Bedrock still supported via AI_PROVIDER=bedrock), Google Places
   API (New) (real names and opening hours), Open-Meteo (weather), open.er-api.com (local money to SGD)
-- Later: login and hosting. The owner prefers non-AWS options with fixed prices or hard spending caps.
+- Login: Supabase Auth (free tier). The app signs in with Supabase; the backend only checks the login ticket (JWT)
+  with Supabase's public keys (Spring Security resource server) — no Supabase secret on the backend.
+- Later: hosting. The owner prefers non-AWS options with fixed prices or hard spending caps.
 
 ## Build plan
 1. Weeks 1–2: `POST /plan` returns a sample plan (same shape as the prototype); phone app calls it
@@ -24,7 +26,7 @@ React Native (Expo) and calls this API.
 3. Week 5: check every AI place against Google Places; drop places not found; cache in PostgreSQL
 4. Week 6: weather + exchange rates
 5. Week 7: daily cost estimate worked out in the backend
-6. Week 8: login, saved trips (provider to be chosen; not AWS Cognito)
+6. Week 8: login (Supabase Auth), saved trips — done
 7. Weeks 9–10: deploy (host to be chosen), monitoring, spending limits, test builds for friends
 
 ## Run and test locally
@@ -38,6 +40,10 @@ API so far: `POST /plan` with `{country, city, startDate, endDate}` and optional
 area) returns a day-by-day plan. When `stayAt` is found on Google, each day's transport runs hotel → stops → hotel;
 if not, the plan says so (`stay.found=false`) and hotel trips aren't counted.
 Bad requests get a 400, and a failed AI plan gets a 502, both with a short `{error, details}` body.
+
+Saved trips (login required, `Authorization: Bearer <Supabase access token>`): `POST /trips` (save a plan),
+`GET /trips` (list), `GET /trips/{id}` (open), `DELETE /trips/{id}`. Each user only ever sees their own trips
+(owner = the ticket's `sub`); someone else's trip is a 404. Max 100 trips per user. `POST /plan` stays open.
 
 Code is in `src/main/java/com/tripmate/tripmate_backend/`, split into `controller/`, `model/`,
 `repository/`, `service/` (interfaces) and `service/impl/`. How a plan is made (`PlanServiceImpl`):
@@ -57,7 +63,7 @@ Each real place also gets one Google photo (`photoUrl`, a temporary link that ne
 - Local secrets go in `.env` (git-ignored, loaded by `application.properties`), never in code.
 - `AI_ENABLED` (default false = free sample plan), `ANTHROPIC_API_KEY`, `GOOGLE_PLACES_API_KEY`
   (empty = places not checked), `AI_PROVIDER` (`anthropic` default, or `bedrock` with `TRIPMATE_AWS_PROFILE`),
-  `AI_MODEL` (empty = Claude Opus 5.5).
+  `AI_MODEL` (empty = Claude Opus 5.5), `SUPABASE_URL` (empty = login off, /trips answers 401).
 - Every real AI plan costs money: keep AI_ENABLED=false unless testing real plans.
 - Tests never call real Claude, Google or the weather/rate services; they use fakes.
 

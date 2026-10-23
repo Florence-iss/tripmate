@@ -18,7 +18,9 @@ React Native (Expo) and calls this API.
   API (New) (real names and opening hours), Open-Meteo (weather), open.er-api.com (local money to SGD)
 - Login: Supabase Auth (free tier). The app signs in with Supabase; the backend only checks the login ticket (JWT)
   with Supabase's public keys (Spring Security resource server) — no Supabase secret on the backend.
-- Later: hosting. The owner prefers non-AWS options with fixed prices or hard spending caps.
+- Hosting: Render free web service (Docker, `render.yaml`, Singapore), database = the Supabase project's PostgreSQL
+  (session pooler). Free Render sleeps after 15 min idle (first request ~1 min). Owner prefers non-AWS hosts with
+  fixed prices or hard caps.
 
 ## Build plan
 1. Weeks 1–2: `POST /plan` returns a sample plan (same shape as the prototype); phone app calls it
@@ -40,6 +42,9 @@ API so far: `POST /plan` with `{country, city, startDate, endDate}` and optional
 area) returns a day-by-day plan. When `stayAt` is found on Google, each day's transport runs hotel → stops → hotel;
 if not, the plan says so (`stay.found=false`) and hotel trips aren't counted.
 Bad requests get a 400, and a failed AI plan gets a 502, both with a short `{error, details}` body.
+Real AI plans need a login (send the Supabase ticket with `POST /plan`) and are capped by `AiUsageLimiter`
+(default 5 per user and 30 per app per rolling 24 h, kept in the `ai_usage` table); otherwise the sample plan comes
+back with `notice` saying why. `GET /health` is for the host's health check.
 
 Saved trips (login required, `Authorization: Bearer <Supabase access token>`): `POST /trips` (save a plan),
 `GET /trips` (list), `GET /trips/{id}` (open), `DELETE /trips/{id}`. Each user only ever sees their own trips
@@ -63,7 +68,9 @@ Each real place also gets one Google photo (`photoUrl`, a temporary link that ne
 - Local secrets go in `.env` (git-ignored, loaded by `application.properties`), never in code.
 - `AI_ENABLED` (default false = free sample plan), `ANTHROPIC_API_KEY`, `GOOGLE_PLACES_API_KEY`
   (empty = places not checked), `AI_PROVIDER` (`anthropic` default, or `bedrock` with `TRIPMATE_AWS_PROFILE`),
-  `AI_MODEL` (empty = Claude Opus 5.5), `SUPABASE_URL` (empty = login off, /trips answers 401).
+  `AI_MODEL` (empty = Claude Opus 5.5), `SUPABASE_URL` (empty = login off, /trips answers 401),
+  `AI_LIMIT_PER_USER` / `AI_LIMIT_PER_APP`, `DB_URL` / `DB_USERNAME` / `DB_PASSWORD`, `PORT`.
+- Online secrets live only in Render's dashboard (`sync: false` in `render.yaml`); `.dockerignore` keeps `.env` out of images.
 - Every real AI plan costs money: keep AI_ENABLED=false unless testing real plans.
 - Tests never call real Claude, Google or the weather/rate services; they use fakes.
 

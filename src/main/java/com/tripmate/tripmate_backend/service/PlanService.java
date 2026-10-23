@@ -5,5 +5,6 @@ import com.tripmate.tripmate_backend.model.TripPlan;
 
 public interface PlanService {
 
-	TripPlan createPlan(PlanRequest request);
+	/** userId: the logged-in user (Supabase "sub"), or null. Real AI plans need a login and are rate-limited. */
+	TripPlan createPlan(PlanRequest request, String userId);
 }

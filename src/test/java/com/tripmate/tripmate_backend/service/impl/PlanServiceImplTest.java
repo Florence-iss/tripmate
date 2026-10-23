@@ -41,7 +41,7 @@ class PlanServiceImplTest {
 	@Test
 	void withoutAiReturnsOneSampleDayPerTripDate() {
 		TripPlan plan = new PlanServiceImpl(Optional.empty(), noPlaceCheck, validator, noLiveData, samplePlan).createPlan(
-				new PlanRequest("Japan", "Kyoto", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 2)));
+				new PlanRequest("Japan", "Kyoto", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 2)), null);
 
 		assertThat(plan.days()).hasSize(2);
 		for (TripPlan.Day day : plan.days()) {
@@ -57,7 +57,7 @@ class PlanServiceImplTest {
 	@Test
 	void usesValidatedAiPlan() {
 		TripPlan plan = new PlanServiceImpl(Optional.of(fakeAi(TestDrafts.validKyoto())), noPlaceCheck, validator, noLiveData, samplePlan)
-				.createPlan(KYOTO_2_DAYS);
+				.createPlan(KYOTO_2_DAYS, "user-1");
 
 		assertThat(plan.days().get(0).stops().get(0).name()).isEqualTo("Kiyomizu-dera");
 	}
@@ -65,7 +65,7 @@ class PlanServiceImplTest {
 	@Test
 	void retriesOnceWhenFirstDraftFailsChecks() {
 		TripPlan plan = new PlanServiceImpl(Optional.of(fakeAi(WRONG_DAY_COUNT, TestDrafts.validKyoto())), noPlaceCheck, validator, noLiveData, samplePlan)
-				.createPlan(KYOTO_2_DAYS);
+				.createPlan(KYOTO_2_DAYS, "user-1");
 
 		assertThat(plan.days()).hasSize(2);
 	}
@@ -88,7 +88,7 @@ class PlanServiceImplTest {
 			}
 		};
 		TripPlan plan = new PlanServiceImpl(Optional.of(fakeAi(TestDrafts.validKyoto(), TestDrafts.validKyoto())),
-				dropsDay1OnFirstCall, validator, noLiveData, samplePlan).createPlan(KYOTO_2_DAYS);
+				dropsDay1OnFirstCall, validator, noLiveData, samplePlan).createPlan(KYOTO_2_DAYS, "user-1");
 
 		assertThat(plan.days().get(0).stops()).isNotEmpty();
 	}
@@ -110,7 +110,7 @@ class PlanServiceImplTest {
 				null, null, null, "Hotel Granvia");
 
 		TripPlan plan = new PlanServiceImpl(Optional.empty(), lookupFails, validator, noLiveData, samplePlan)
-				.createPlan(staying);
+				.createPlan(staying, "user-1");
 
 		assertThat(plan.stay().requested()).isEqualTo("Hotel Granvia");
 		assertThat(plan.stay().found()).isFalse();
@@ -118,11 +118,40 @@ class PlanServiceImplTest {
 	}
 
 	@Test
+	void notLoggedInGetsSampleWithNoticeAndNoAiCall() {
+		TripPlannerAi neverCalled = request -> {
+			throw new AssertionError("AI must not be used without a login");
+		};
+
+		TripPlan plan = new PlanServiceImpl(Optional.of(neverCalled), noPlaceCheck, validator, noLiveData, samplePlan)
+				.createPlan(KYOTO_2_DAYS, null);
+
+		assertThat(plan.notice()).contains("Log in to get a real plan made by AI");
+		assertThat(plan.days().get(0).stops().get(0).name()).isEqualTo("Kyoto Old Town Temple");
+	}
+
+	@Test
+	void dailyLimitsGiveSampleWithNotice() {
+		AiUsageLimiter limiter = org.mockito.Mockito.mock(AiUsageLimiter.class);
+		org.mockito.Mockito.when(limiter.perUser()).thenReturn(5);
+		org.mockito.Mockito.when(limiter.tryUse("user-1")).thenReturn(AiUsageLimiter.Decision.USER_LIMIT);
+		org.mockito.Mockito.when(limiter.tryUse("user-2")).thenReturn(AiUsageLimiter.Decision.APP_LIMIT);
+		TripPlannerAi neverCalled = request -> {
+			throw new AssertionError("AI must not be used over the limit");
+		};
+		PlanServiceImpl service = new PlanServiceImpl(Optional.of(neverCalled), noPlaceCheck, validator, noLiveData,
+				samplePlan, limiter);
+
+		assertThat(service.createPlan(KYOTO_2_DAYS, "user-1").notice()).contains("used today's 5 AI plans");
+		assertThat(service.createPlan(KYOTO_2_DAYS, "user-2").notice()).contains("AI plans for today are all used");
+	}
+
+	@Test
 	void givesUpAfterTwoBadDrafts() {
 		PlanServiceImpl service = new PlanServiceImpl(
 				Optional.of(fakeAi(WRONG_DAY_COUNT, WRONG_DAY_COUNT, TestDrafts.validKyoto())), noPlaceCheck, validator, noLiveData, samplePlan);
 
-		assertThatThrownBy(() -> service.createPlan(KYOTO_2_DAYS))
+		assertThatThrownBy(() -> service.createPlan(KYOTO_2_DAYS, "user-1"))
 				.isInstanceOf(PlanGenerationException.class)
 				.hasCauseInstanceOf(InvalidPlanException.class);
 	}

@@ -113,7 +113,7 @@ public class LiveDataEnricher implements TripPlanEnricher {
 	private static TripPlan rebuild(TripPlan plan, List<CarRental> cars, List<Day> days) {
 		return new TripPlan(plan.country(), plan.city(), plan.startDate(), plan.endDate(), plan.travelers(),
 				plan.style(), plan.transport(), plan.stay(), plan.localCurrency(), plan.thingsToBring(), plan.mustTryFood(), cars,
-				days);
+				days, plan.notice());
 	}
 
 	private static Map<LocalDate, Weather> toWeather(OpenMeteo.Daily daily) {

@@ -44,7 +44,7 @@ class LiveDataEnricherTest {
 	private static TripPlan samplePlan(LocalDate start, LocalDate end) {
 		return new PlanServiceImpl(Optional.empty(), (r, d) -> d, TestDrafts.validator(), p -> p,
 				TestDrafts.samplePlanBuilderAt("JPY", "0.009"))
-				.createPlan(new PlanRequest("Japan", "Kyoto", start, end));
+				.createPlan(new PlanRequest("Japan", "Kyoto", start, end), null);
 	}
 
 	@Test

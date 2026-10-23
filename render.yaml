@@ -1,0 +1,29 @@
+# Render Blueprint for the TripMate backend (free plan). Secrets marked sync: false are typed into
+# Render's dashboard when the Blueprint is created; they never go into this file or GitHub.
+services:
+  - type: web
+    name: tripmate-backend
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: DB_URL           # Supabase session pooler, e.g. jdbc:postgresql://aws-0-...pooler.supabase.com:5432/postgres?sslmode=require
+        sync: false
+      - key: DB_USERNAME      # e.g. postgres.<project-ref>
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: SUPABASE_URL
+        value: https://cidrtmwlptpjmbyfpxkg.supabase.co
+      - key: AI_ENABLED
+        value: "true"
+      - key: AI_LIMIT_PER_USER
+        value: "5"
+      - key: AI_LIMIT_PER_APP
+        value: "30"
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: GOOGLE_PLACES_API_KEY
+        sync: false

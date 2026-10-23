@@ -4,6 +4,7 @@ import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.tripmate.tripmate_backend.model.AiPlanDraft;
@@ -17,7 +18,8 @@ import com.tripmate.tripmate_backend.service.TripPlanEnricher;
 import com.tripmate.tripmate_backend.service.TripPlannerAi;
 
 /**
- * Creates the trip plan. With AI on: Claude drafts it, PlaceVerifier checks the places against
+ * Creates the trip plan. Real AI plans need a login and are capped per user and per app (AiUsageLimiter);
+ * otherwise the free sample plan comes back with a notice saying why. With AI on: Claude drafts it, PlaceVerifier checks the places against
  * Google Places, then PlanDraftValidator checks the rest (one retry if it fails).
  * With AI off, returns the sample plan from SamplePlanBuilder. Either way, TripPlanEnricher then adds the live
  * weather forecast and exchange rate.
@@ -33,22 +35,50 @@ public class PlanServiceImpl implements PlanService {
 	private final PlanDraftValidator validator;
 	private final TripPlanEnricher enricher;
 	private final SamplePlanBuilder samplePlan;
+	private final AiUsageLimiter limiter; // null = no limits (tests)
 
+	@Autowired
 	public PlanServiceImpl(Optional<TripPlannerAi> ai, PlaceVerifier placeVerifier, PlanDraftValidator validator,
-			TripPlanEnricher enricher, SamplePlanBuilder samplePlan) {
+			TripPlanEnricher enricher, SamplePlanBuilder samplePlan, AiUsageLimiter limiter) {
 		this.ai = ai;
 		this.placeVerifier = placeVerifier;
 		this.validator = validator;
 		this.enricher = enricher;
 		this.samplePlan = samplePlan;
+		this.limiter = limiter;
+	}
+
+	/** For tests: no AI limits. */
+	PlanServiceImpl(Optional<TripPlannerAi> ai, PlaceVerifier placeVerifier, PlanDraftValidator validator,
+			TripPlanEnricher enricher, SamplePlanBuilder samplePlan) {
+		this(ai, placeVerifier, validator, enricher, samplePlan, null);
 	}
 
 	@Override
-	public TripPlan createPlan(PlanRequest request) {
+	public TripPlan createPlan(PlanRequest request, String userId) {
 		Stay stay = locateStay(request);
-		TripPlan plan = ai.map(planner -> createAiPlan(planner, request, stay))
-				.orElseGet(() -> samplePlan.build(request, stay));
+		String sampleReason = ai.isEmpty() ? null : aiRefusal(userId);
+		TripPlan plan = ai.isPresent() && sampleReason == null
+				? createAiPlan(ai.get(), request, stay)
+				: samplePlan.build(request, stay).withNotice(sampleReason);
 		return enricher.enrich(plan);
+	}
+
+	/** Why this request gets the free sample plan instead of AI, or null if AI may be used (and is counted). */
+	private String aiRefusal(String userId) {
+		if (userId == null) {
+			return "This is a free sample plan with made-up places. Log in to get a real plan made by AI.";
+		}
+		if (limiter == null) {
+			return null;
+		}
+		return switch (limiter.tryUse(userId)) {
+			case ALLOWED -> null;
+			case USER_LIMIT -> "You've used today's " + limiter.perUser()
+					+ " AI plans, so this is a free sample plan. You can make more AI plans tomorrow.";
+			case APP_LIMIT -> "TripMate's AI plans for today are all used, so this is a free sample plan."
+					+ " Please try again tomorrow.";
+		};
 	}
 
 	/** Where the traveller stays; if the lookup fails the plan goes ahead without hotel trips. */

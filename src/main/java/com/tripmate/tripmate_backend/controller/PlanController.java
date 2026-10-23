@@ -1,5 +1,7 @@
 package com.tripmate.tripmate_backend.controller;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -20,7 +22,7 @@ public class PlanController {
 	}
 
 	@PostMapping("/plan")
-	public TripPlan createPlan(@Valid @RequestBody PlanRequest request) {
-		return planService.createPlan(request);
+	public TripPlan createPlan(@Valid @RequestBody PlanRequest request, @AuthenticationPrincipal Jwt user) {
+		return planService.createPlan(request, user == null ? null : user.getSubject());
 	}
 }

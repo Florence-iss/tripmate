@@ -5,7 +5,10 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
-/** The day-by-day plan returned to the phone app. */
+/**
+ * The day-by-day plan returned to the phone app. notice, when set, tells the traveller something about how
+ * the plan was made, e.g. that it is a free sample because today's AI plans are used up.
+ */
 public record TripPlan(
 		String country,
 		String city,
@@ -19,7 +22,20 @@ public record TripPlan(
 		List<String> thingsToBring,
 		List<Food> mustTryFood,
 		List<CarRental> carRental,
-		List<Day> days) {
+		List<Day> days,
+		String notice) {
+
+	public TripPlan(String country, String city, LocalDate startDate, LocalDate endDate, int travelers,
+			TravelStyle style, TransportMode transport, Stay stay, String localCurrency, List<String> thingsToBring,
+			List<Food> mustTryFood, List<CarRental> carRental, List<Day> days) {
+		this(country, city, startDate, endDate, travelers, style, transport, stay, localCurrency, thingsToBring,
+				mustTryFood, carRental, days, null);
+	}
+
+	public TripPlan withNotice(String newNotice) {
+		return new TripPlan(country, city, startDate, endDate, travelers, style, transport, stay, localCurrency,
+				thingsToBring, mustTryFood, carRental, days, newNotice);
+	}
 
 	public record Day(
 			int dayNumber,

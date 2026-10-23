@@ -41,6 +41,9 @@ class PlanControllerTest {
 	@MockitoBean
 	private ExchangeRateClient rates;
 
+	@MockitoBean
+	private com.tripmate.tripmate_backend.service.impl.AiUsageLimiter limiter; // AI is off in these tests
+
 	@BeforeEach
 	void fixRate() {
 		org.mockito.Mockito.when(rates.toSgd("JPY")).thenReturn(Optional.of(new BigDecimal("0.009")));

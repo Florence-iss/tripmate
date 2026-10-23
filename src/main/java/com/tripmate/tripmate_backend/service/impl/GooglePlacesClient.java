@@ -16,7 +16,7 @@ import com.tripmate.tripmate_backend.model.GooglePlace;
 public class GooglePlacesClient {
 
 	static final String FIELD_MASK = "places.id,places.displayName,places.formattedAddress,"
-			+ "places.businessStatus,places.regularOpeningHours,places.googleMapsUri,places.location";
+			+ "places.businessStatus,places.regularOpeningHours,places.googleMapsUri,places.location,places.photos";
 
 	private final RestClient restClient;
 	private final String apiKey;
@@ -44,5 +44,21 @@ public class GooglePlacesClient {
 				.body(GooglePlace.SearchResponse.class);
 		List<GooglePlace> places = response == null || response.places() == null ? List.of() : response.places();
 		return places.stream().findFirst();
+	}
+
+	/**
+	 * A temporary image link for a photo reference, sized to maxWidthPx. Uses skipHttpRedirect so Google
+	 * returns the link instead of the image, and the link works without our API key (safe to send to the app).
+	 */
+	public Optional<String> photoUrl(String photoName, int maxWidthPx) {
+		GooglePlace.PhotoMedia media = restClient.get()
+				.uri(u -> u.path("/v1/" + photoName + "/media")
+						.queryParam("maxWidthPx", maxWidthPx)
+						.queryParam("skipHttpRedirect", true)
+						.build())
+				.header("X-Goog-Api-Key", apiKey)
+				.retrieve()
+				.body(GooglePlace.PhotoMedia.class);
+		return Optional.ofNullable(media).map(GooglePlace.PhotoMedia::photoUri).filter(uri -> !uri.isBlank());
 	}
 }

@@ -129,7 +129,7 @@ public class PlanDraftValidator {
 			Money fee = pricing.money(stop.entryFeeLocal());
 			stops.add(new Stop(s + 1, stop.name().trim(), arriveAt,
 					stop.openingHours() == null ? "" : stop.openingHours().trim(), fee, nonBlank(stop.limits()),
-					stop.latitude(), stop.longitude()));
+					stop.latitude(), stop.longitude(), stop.photoUrl(), stop.photoCredit()));
 		}
 
 		Budget budget = prices == null ? null : costs.dayBudget(stops, prices, request, pricing);

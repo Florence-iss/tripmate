@@ -22,6 +22,6 @@ class AiPlanDraftSchemaTest {
 
 		String schema = params.rawParams().outputConfig().orElseThrow().format().orElseThrow().schema().toString();
 		assertThat(schema).contains("approxRateToSgd", "entryFeeLocal", "arriveAt", "taxiPerKm", "midrangeMeals");
-		assertThat(schema).doesNotContain("latitude", "longitude"); // filled from Google, never asked of Claude
+		assertThat(schema).doesNotContain("latitude", "longitude", "photoUrl", "photoCredit"); // filled from Google, never asked of Claude
 	}
 }

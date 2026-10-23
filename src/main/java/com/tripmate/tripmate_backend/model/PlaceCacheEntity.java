@@ -49,6 +49,17 @@ public class PlaceCacheEntity {
 
 	private Double longitude;
 
+	/** Google photo reference (not the image itself); turned into a link when a plan is made. */
+	@Column(name = "photo_name", length = 500)
+	private String photoName;
+
+	@Column(name = "photo_credit", length = 300)
+	private String photoCredit;
+
+	/** False for entries saved before photos were looked up, so they are refreshed once. */
+	@Column(name = "photo_checked", nullable = false)
+	private boolean photoChecked;
+
 	@Column(name = "fetched_at", nullable = false)
 	private OffsetDateTime fetchedAt;
 
@@ -62,7 +73,7 @@ public class PlaceCacheEntity {
 	/** Replaces the cached answer with a fresh one from Google. */
 	public void update(boolean found, String googlePlaceId, String name, String address, String businessStatus,
 			String openDays, String weekdayHours, String mapsUrl, Double latitude, Double longitude,
-			OffsetDateTime fetchedAt) {
+			String photoName, String photoCredit, OffsetDateTime fetchedAt) {
 		this.found = found;
 		this.googlePlaceId = googlePlaceId;
 		this.name = name;
@@ -73,6 +84,9 @@ public class PlaceCacheEntity {
 		this.mapsUrl = mapsUrl;
 		this.latitude = latitude;
 		this.longitude = longitude;
+		this.photoName = photoName;
+		this.photoCredit = photoCredit;
+		this.photoChecked = true;
 		this.fetchedAt = fetchedAt;
 	}
 
@@ -118,6 +132,18 @@ public class PlaceCacheEntity {
 
 	public Double getLongitude() {
 		return longitude;
+	}
+
+	public String getPhotoName() {
+		return photoName;
+	}
+
+	public String getPhotoCredit() {
+		return photoCredit;
+	}
+
+	public boolean isPhotoChecked() {
+		return photoChecked;
 	}
 
 	public OffsetDateTime getFetchedAt() {

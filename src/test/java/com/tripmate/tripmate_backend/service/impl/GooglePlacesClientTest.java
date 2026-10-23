@@ -43,6 +43,9 @@ class GooglePlacesClientTest {
 						    "periods": [{"open": {"day": 1, "hour": 6, "minute": 0}, "close": {"day": 1, "hour": 18, "minute": 0}}],
 						    "weekdayDescriptions": ["Monday: 6:00 AM – 6:00 PM"]
 						  },
+						  "location": {"latitude": 34.9949, "longitude": 135.785},
+						  "photos": [{"name": "places/ChIJB/photos/AUc1", "widthPx": 4032, "heightPx": 3024,
+						    "authorAttributions": [{"displayName": "Jane Doe", "uri": "https://maps.google.com/contrib/1"}]}],
 						  "rating": 4.6
 						}]}""", MediaType.APPLICATION_JSON));
 
@@ -53,7 +56,26 @@ class GooglePlacesClientTest {
 			assertThat(p.displayName().text()).isEqualTo("Kiyomizu-dera");
 			assertThat(p.businessStatus()).isEqualTo("OPERATIONAL");
 			assertThat(p.regularOpeningHours().periods().get(0).open().day()).isEqualTo(1);
+			assertThat(p.location().latitude()).isEqualTo(34.9949);
+			assertThat(p.photos().get(0).name()).isEqualTo("places/ChIJB/photos/AUc1");
+			assertThat(p.photos().get(0).authorAttributions().get(0).displayName()).isEqualTo("Jane Doe");
 		});
+	}
+
+	@Test
+	void photoLinkIsFetchedWithoutRedirectAndWithoutKeyInTheLink() {
+		server.expect(requestTo("https://places.example/v1/places/ChIJB/photos/AUc1/media?maxWidthPx=800&skipHttpRedirect=true"))
+				.andExpect(method(HttpMethod.GET))
+				.andExpect(header("X-Goog-Api-Key", "test-key"))
+				.andRespond(withSuccess("""
+						{"name": "places/ChIJB/photos/AUc1/media", "photoUri": "https://lh3.googleusercontent.com/abc=w800"}""",
+						MediaType.APPLICATION_JSON));
+
+		Optional<String> link = client.photoUrl("places/ChIJB/photos/AUc1", 800);
+
+		server.verify();
+		assertThat(link).contains("https://lh3.googleusercontent.com/abc=w800");
+		assertThat(link.get()).doesNotContain("test-key");
 	}
 
 	@Test

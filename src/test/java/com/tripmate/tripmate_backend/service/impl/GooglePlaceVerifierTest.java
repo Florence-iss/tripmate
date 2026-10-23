@@ -50,7 +50,9 @@ class GooglePlaceVerifierTest {
 				.toList();
 		return new GooglePlace("id-" + name, new GooglePlace.DisplayName(name), "Kyoto", status,
 				new GooglePlace.OpeningHours(periods, HOURS), "https://maps.google.com/?q=" + name,
-				new GooglePlace.LatLng(34.99, 135.78));
+				new GooglePlace.LatLng(34.99, 135.78),
+				List.of(new GooglePlace.Photo("places/id-" + name + "/photos/p1", 4000, 3000,
+						List.of(new GooglePlace.Author("Jane Doe", "https://maps.google.com/contrib/1")))));
 	}
 
 	private void google(String query, GooglePlace result) {
@@ -63,6 +65,8 @@ class GooglePlaceVerifierTest {
 
 	@Test
 	void keepsRealOpenPlacesWithGoogleNameAndHours() {
+		when(google.photoUrl("places/id-Kiyomizu-dera/photos/p1", GooglePlaceVerifier.PHOTO_WIDTH_PX))
+				.thenReturn(Optional.of("https://photos.example/kiyomizu.jpg"));
 		google("kiyomizu temple, Kyoto, Japan", place("Kiyomizu-dera", "OPERATIONAL", 0, 1, 2, 3, 4, 5, 6));
 		AiPlanDraft in = draft(List.of(day(1, "2026-11-02", List.of(stop("kiyomizu temple", "08:30", 500)))));
 
@@ -75,6 +79,8 @@ class GooglePlaceVerifierTest {
 		assertThat(kept.arriveAt()).isEqualTo("08:30");
 		assertThat(kept.latitude()).isEqualTo(34.99); // map location from Google, for distances
 		assertThat(kept.longitude()).isEqualTo(135.78);
+		assertThat(kept.photoUrl()).isEqualTo("https://photos.example/kiyomizu.jpg");
+		assertThat(kept.photoCredit()).isEqualTo("Jane Doe");
 	}
 
 	@Test
@@ -95,7 +101,7 @@ class GooglePlaceVerifierTest {
 	@Test
 	void usesFreshCacheInsteadOfCallingGoogle() {
 		PlaceCacheEntity cached = new PlaceCacheEntity("gion, kyoto, japan");
-		cached.update(true, "id", "Gion", "Kyoto", "OPERATIONAL", null, null, null, 35.0, 135.77,
+		cached.update(true, "id", "Gion", "Kyoto", "OPERATIONAL", null, null, null, 35.0, 135.77, null, null,
 				OffsetDateTime.now().minusDays(1));
 		when(cache.findByQueryKey("gion, kyoto, japan")).thenReturn(Optional.of(cached));
 		AiPlanDraft in = draft(List.of(day(1, "2026-11-02", List.of(stop("Gion", "09:00", 0)))));
@@ -110,7 +116,7 @@ class GooglePlaceVerifierTest {
 	@Test
 	void refreshesCacheOlderThanLimit() {
 		PlaceCacheEntity old = new PlaceCacheEntity("gion, kyoto, japan");
-		old.update(true, "id", "Gion", "Kyoto", "OPERATIONAL", null, null, null, 35.0, 135.77,
+		old.update(true, "id", "Gion", "Kyoto", "OPERATIONAL", null, null, null, 35.0, 135.77, null, null,
 				OffsetDateTime.now().minusDays(31));
 		when(cache.findByQueryKey("gion, kyoto, japan")).thenReturn(Optional.of(old));
 		google("Gion, Kyoto, Japan", null);
@@ -128,6 +134,26 @@ class GooglePlaceVerifierTest {
 
 		assertThat(new GooglePlaceVerifier(google, cache, 30).verify(KYOTO_2_DAYS, in)).isSameAs(in);
 		verify(google, never()).searchText(anyString());
+	}
+
+	@Test
+	void photoFailureStillKeepsThePlace() {
+		google("Gion, Kyoto, Japan", place("Gion", "OPERATIONAL", 0, 1, 2, 3, 4, 5, 6));
+		when(google.photoUrl(anyString(), org.mockito.ArgumentMatchers.anyInt()))
+				.thenThrow(new org.springframework.web.client.ResourceAccessException("timeout"));
+		AiPlanDraft in = draft(List.of(day(1, "2026-11-02", List.of(stop("Gion", "09:00", 0)))));
+
+		AiPlanDraft.Stop kept = verifier.verify(KYOTO_2_DAYS, in).days().get(0).stops().get(0);
+
+		assertThat(kept.name()).isEqualTo("Gion");
+		assertThat(kept.photoUrl()).isNull();
+	}
+
+	@Test
+	void creditFallsBackToGoogleMaps() {
+		assertThat(GooglePlaceVerifier.credit(new GooglePlace.Photo("p", 1, 1, null))).isEqualTo("Google Maps");
+		assertThat(GooglePlaceVerifier.credit(new GooglePlace.Photo("p", 1, 1,
+				List.of(new GooglePlace.Author("A", null), new GooglePlace.Author("B", null))))).isEqualTo("A, B");
 	}
 
 	@Test

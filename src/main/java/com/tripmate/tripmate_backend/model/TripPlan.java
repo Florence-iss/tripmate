@@ -28,7 +28,10 @@ public record TripPlan(
 			Budget budget) {
 	}
 
-	/** latitude/longitude come from Google Places; null when unknown (e.g. sample plan). */
+	/**
+	 * latitude/longitude and the photo come from Google Places; null when unknown (e.g. sample plan).
+	 * photoUrl is a temporary Google image link; photoCredit names the photographer and must be shown with it.
+	 */
 	public record Stop(
 			int order,
 			String name,
@@ -37,11 +40,18 @@ public record TripPlan(
 			Money entryFee,
 			List<String> limits,
 			Double latitude,
-			Double longitude) {
+			Double longitude,
+			String photoUrl,
+			String photoCredit) {
 
 		public Stop(int order, String name, LocalTime arriveAt, String openingHours, Money entryFee,
 				List<String> limits) {
-			this(order, name, arriveAt, openingHours, entryFee, limits, null, null);
+			this(order, name, arriveAt, openingHours, entryFee, limits, null, null, null, null);
+		}
+
+		public Stop(int order, String name, LocalTime arriveAt, String openingHours, Money entryFee,
+				List<String> limits, Double latitude, Double longitude) {
+			this(order, name, arriveAt, openingHours, entryFee, limits, latitude, longitude, null, null);
 		}
 	}
 

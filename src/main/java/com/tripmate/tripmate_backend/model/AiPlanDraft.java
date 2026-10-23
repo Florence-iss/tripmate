@@ -27,7 +27,7 @@ public record AiPlanDraft(
 			@JsonPropertyDescription("Places to visit, in visiting order") List<Stop> stops) {
 	}
 
-	/** latitude/longitude are filled in from Google Places, never by the AI (left out of the schema). */
+	/** latitude, longitude and the photo are filled in from Google Places, never by the AI (left out of the schema). */
 	public record Stop(
 			@JsonPropertyDescription("Real, existing place name") String name,
 			@JsonPropertyDescription("Suggested arrival time, 24-hour HH:mm") String arriveAt,
@@ -35,10 +35,12 @@ public record AiPlanDraft(
 			@JsonPropertyDescription("Adult entry fee in local currency; 0 if free") double entryFeeLocal,
 			@JsonPropertyDescription("Limits a visitor must know: closed days, dress code, last entry, bookings") List<String> limits,
 			@JsonIgnore Double latitude,
-			@JsonIgnore Double longitude) {
+			@JsonIgnore Double longitude,
+			@JsonIgnore String photoUrl,
+			@JsonIgnore String photoCredit) {
 
 		public Stop(String name, String arriveAt, String openingHours, double entryFeeLocal, List<String> limits) {
-			this(name, arriveAt, openingHours, entryFeeLocal, limits, null, null);
+			this(name, arriveAt, openingHours, entryFeeLocal, limits, null, null, null, null);
 		}
 	}
 

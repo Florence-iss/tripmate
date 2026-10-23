@@ -48,6 +48,9 @@ Code is in `src/main/java/com/tripmate/tripmate_backend/`, split into `controlle
    estimates (no free real price source), but all maths is done in the backend.
 3. `LiveDataEnricher` adds the real forecast and exchange rate.
 
+Each real place also gets one Google photo (`photoUrl`, a temporary link that never contains our key) and
+`photoCredit`, which the app must show with the photo (Google's terms).
+
 ## Settings and secrets
 - Local secrets go in `.env` (git-ignored, loaded by `application.properties`), never in code.
 - `AI_ENABLED` (default false = free sample plan), `ANTHROPIC_API_KEY`, `GOOGLE_PLACES_API_KEY`

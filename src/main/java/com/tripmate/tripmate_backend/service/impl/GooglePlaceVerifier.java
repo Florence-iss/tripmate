@@ -83,7 +83,7 @@ public class GooglePlaceVerifier implements PlaceVerifier {
 			String hours = date == null ? null : hoursOn(place, date.getDayOfWeek());
 			kept.add(new AiPlanDraft.Stop(place.getName(), stop.arriveAt(),
 					hours != null ? hours : stop.openingHours(), stop.entryFeeLocal(), stop.limits(),
-					place.getLatitude(), place.getLongitude()));
+					place.getLatitude(), place.getLongitude(), photoUrl(place), place.getPhotoCredit()));
 		}
 		return new AiPlanDraft.Day(day.dayNumber(), day.date(), day.weatherSummary(), day.minTempC(),
 				day.maxTempC(), kept);
@@ -111,9 +111,10 @@ public class GooglePlaceVerifier implements PlaceVerifier {
 		String query = name.trim() + ", " + request.city().trim() + ", " + request.country().trim();
 		String key = query.toLowerCase(Locale.ROOT);
 		Optional<PlaceCacheEntity> cached = cache.findByQueryKey(key);
-		// entries saved before we stored map locations are refreshed once
-		boolean missingLocation = cached.isPresent() && cached.get().isFound() && cached.get().getLatitude() == null;
-		if (cached.isPresent() && !missingLocation
+		// entries saved before we stored map locations or photos are refreshed once
+		boolean outdated = cached.isPresent() && cached.get().isFound()
+				&& (cached.get().getLatitude() == null || !cached.get().isPhotoChecked());
+		if (cached.isPresent() && !outdated
 				&& cached.get().getFetchedAt().isAfter(OffsetDateTime.now().minusDays(cacheDays))) {
 			return cached.get();
 		}
@@ -129,7 +130,7 @@ public class GooglePlaceVerifier implements PlaceVerifier {
 		PlaceCacheEntity entry = cached.orElseGet(() -> new PlaceCacheEntity(key));
 		OffsetDateTime now = OffsetDateTime.now();
 		if (result.isEmpty()) {
-			entry.update(false, null, null, null, null, null, null, null, null, null, now);
+			entry.update(false, null, null, null, null, null, null, null, null, null, null, null, now);
 		}
 		else {
 			GooglePlace p = result.get();
@@ -141,9 +142,45 @@ public class GooglePlaceVerifier implements PlaceVerifier {
 							: String.join("\n", hours.weekdayDescriptions()),
 					p.googleMapsUri(),
 					p.location() == null ? null : p.location().latitude(),
-					p.location() == null ? null : p.location().longitude(), now);
+					p.location() == null ? null : p.location().longitude(),
+					firstPhoto(p).map(GooglePlace.Photo::name).orElse(null),
+					firstPhoto(p).map(GooglePlaceVerifier::credit).orElse(null), now);
 		}
 		return cache.save(entry);
+	}
+
+	/** Width of the photo the app shows (Google scales it down to this). */
+	static final int PHOTO_WIDTH_PX = 800;
+
+	/** A fresh temporary link for the place's photo, or null if it has none or Google fails (the plan still works). */
+	private String photoUrl(PlaceCacheEntity place) {
+		if (place.getPhotoName() == null) {
+			return null;
+		}
+		try {
+			return google.photoUrl(place.getPhotoName(), PHOTO_WIDTH_PX).orElse(null);
+		}
+		catch (RestClientException e) {
+			log.warn("Photo for '{}' unavailable: {}", place.getName(), e.getMessage());
+			return null;
+		}
+	}
+
+	private static Optional<GooglePlace.Photo> firstPhoto(GooglePlace place) {
+		return place.photos() == null ? Optional.empty()
+				: place.photos().stream().filter(p -> p != null && p.name() != null).findFirst();
+	}
+
+	/** "Photo: Jane Doe" style credit from Google's author list, or "Google Maps" if none is given. */
+	static String credit(GooglePlace.Photo photo) {
+		if (photo.authorAttributions() == null) {
+			return "Google Maps";
+		}
+		String names = photo.authorAttributions().stream()
+				.map(GooglePlace.Author::displayName)
+				.filter(n -> n != null && !n.isBlank())
+				.collect(Collectors.joining(", "));
+		return names.isBlank() ? "Google Maps" : names;
 	}
 
 	/** Google day numbers (0 = Sunday) the place opens, "0,1,2,3,4,5,6" if open 24/7, null if unknown. */

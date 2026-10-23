@@ -10,7 +10,19 @@ public record GooglePlace(
 		String businessStatus, // OPERATIONAL, CLOSED_TEMPORARILY or CLOSED_PERMANENTLY
 		OpeningHours regularOpeningHours,
 		String googleMapsUri,
-		LatLng location) {
+		LatLng location,
+		List<Photo> photos) {
+
+	/** name is a photo reference like "places/ABC/photos/XYZ"; authorAttributions credits the photographer. */
+	public record Photo(String name, int widthPx, int heightPx, List<Author> authorAttributions) {
+	}
+
+	public record Author(String displayName, String uri) {
+	}
+
+	/** Reply from the photo endpoint with skipHttpRedirect=true: a temporary image link without our key. */
+	public record PhotoMedia(String name, String photoUri) {
+	}
 
 	public record LatLng(double latitude, double longitude) {
 	}

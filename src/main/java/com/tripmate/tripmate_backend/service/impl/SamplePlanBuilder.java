@@ -18,6 +18,7 @@ import com.tripmate.tripmate_backend.model.TripPlan.CarRental;
 import com.tripmate.tripmate_backend.model.TripPlan.Day;
 import com.tripmate.tripmate_backend.model.TripPlan.Food;
 import com.tripmate.tripmate_backend.model.TripPlan.Money;
+import com.tripmate.tripmate_backend.model.TripPlan.Stay;
 import com.tripmate.tripmate_backend.model.TripPlan.Stop;
 import com.tripmate.tripmate_backend.model.TripPlan.Weather;
 
@@ -54,6 +55,11 @@ public class SamplePlanBuilder {
 	}
 
 	public TripPlan build(PlanRequest request) {
+		return build(request, null);
+	}
+
+	/** stay: where the traveller starts and ends each day (null if not given). */
+	public TripPlan build(PlanRequest request, Stay stay) {
 		Pricing pricing = pricingFor(request.country());
 		PriceList prices = pricing.priceList();
 		int dayCount = (int) ChronoUnit.DAYS.between(request.startDate(), request.endDate()) + 1;
@@ -69,11 +75,11 @@ public class SamplePlanBuilder {
 					new Stop(3, city + " City Museum", LocalTime.of(14, 30), "09:30–18:00",
 							pricing.money(MUSEUM_FEE), List.of("Last entry 17:30")));
 			days.add(new Day(i + 1, request.startDate().plusDays(i), new Weather("Partly cloudy", 18, 26), stops,
-					costs.dayBudget(stops, prices, request, pricing.rounding())));
+					costs.dayBudget(stops, prices, request, pricing.rounding(), stay)));
 		}
 
 		return new TripPlan(request.country(), city, request.startDate(), request.endDate(),
-				request.travelersOrDefault(), request.styleOrDefault(), request.transportOrDefault(),
+				request.travelersOrDefault(), request.styleOrDefault(), request.transportOrDefault(), stay,
 				pricing.currency(),
 				List.of("Comfortable walking shoes", "Umbrella", "Power adapter", "Some cash"),
 				List.of(new Food("Local noodle soup", "A warm bowl sold at most street stalls"),

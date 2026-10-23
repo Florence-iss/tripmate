@@ -14,6 +14,7 @@ public record TripPlan(
 		int travelers,
 		TravelStyle style,
 		TransportMode transport,
+		Stay stay,
 		String localCurrency,
 		List<String> thingsToBring,
 		List<Food> mustTryFood,
@@ -56,6 +57,17 @@ public record TripPlan(
 	}
 
 	public record Weather(String summary, int minTempC, int maxTempC) {
+	}
+
+	/**
+	 * Where the traveller starts and ends each day. requested is what they typed; name and location come
+	 * from Google when found. If not found, hotel trips are not counted in transport.
+	 */
+	public record Stay(String requested, boolean found, String name, Double latitude, Double longitude) {
+
+		public boolean hasLocation() {
+			return found && latitude != null && longitude != null;
+		}
 	}
 
 	public record Food(String name, String description) {

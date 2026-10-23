@@ -19,6 +19,7 @@ import com.tripmate.tripmate_backend.model.TripPlan.CarRental;
 import com.tripmate.tripmate_backend.model.TripPlan.Day;
 import com.tripmate.tripmate_backend.model.TripPlan.Food;
 import com.tripmate.tripmate_backend.model.TripPlan.Money;
+import com.tripmate.tripmate_backend.model.TripPlan.Stay;
 import com.tripmate.tripmate_backend.model.TripPlan.Stop;
 import com.tripmate.tripmate_backend.model.TripPlan.Weather;
 
@@ -39,6 +40,11 @@ public class PlanDraftValidator {
 	}
 
 	public TripPlan toTripPlan(PlanRequest request, AiPlanDraft draft) {
+		return toTripPlan(request, draft, null);
+	}
+
+	/** stay: where the traveller starts and ends each day (null if not given). */
+	public TripPlan toTripPlan(PlanRequest request, AiPlanDraft draft, Stay stay) {
 		List<String> problems = new ArrayList<>();
 		if (draft == null) {
 			throw new InvalidPlanException(List.of("no plan returned"));
@@ -62,7 +68,7 @@ public class PlanDraftValidator {
 		List<Day> days = new ArrayList<>();
 		for (int i = 0; i < draftDays.size(); i++) {
 			days.add(checkDay(draftDays.get(i), i + 1, request.startDate().plusDays(i), request, pricing, prices,
-					problems));
+					stay, problems));
 		}
 
 		List<String> thingsToBring = nonBlank(draft.thingsToBring());
@@ -78,12 +84,12 @@ public class PlanDraftValidator {
 				new CarRental("With driver", pricing.money(prices.carWithDriverPerDay())),
 				new CarRental("Self-drive", pricing.money(prices.selfDrivePerDay())));
 		return new TripPlan(request.country(), request.city(), request.startDate(), request.endDate(),
-				request.travelersOrDefault(), request.styleOrDefault(), request.transportOrDefault(),
+				request.travelersOrDefault(), request.styleOrDefault(), request.transportOrDefault(), stay,
 				currency, thingsToBring, food, cars, days);
 	}
 
 	private Day checkDay(AiPlanDraft.Day d, int expectedNumber, LocalDate expectedDate, PlanRequest request,
-			LocalMoney pricing, PriceList prices, List<String> problems) {
+			LocalMoney pricing, PriceList prices, Stay stay, List<String> problems) {
 		String where = "day " + expectedNumber;
 		if (d == null) {
 			problems.add(where + " is missing");
@@ -132,7 +138,7 @@ public class PlanDraftValidator {
 					stop.latitude(), stop.longitude(), stop.photoUrl(), stop.photoCredit()));
 		}
 
-		Budget budget = prices == null ? null : costs.dayBudget(stops, prices, request, pricing);
+		Budget budget = prices == null ? null : costs.dayBudget(stops, prices, request, pricing, stay);
 		Weather weather = new Weather(d.weatherSummary() == null ? "" : d.weatherSummary().trim(),
 				d.minTempC(), d.maxTempC());
 		return new Day(expectedNumber, expectedDate, weather, stops, budget);

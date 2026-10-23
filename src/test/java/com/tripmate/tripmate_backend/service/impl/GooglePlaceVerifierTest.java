@@ -23,6 +23,8 @@ import org.junit.jupiter.api.Test;
 import com.tripmate.tripmate_backend.model.AiPlanDraft;
 import com.tripmate.tripmate_backend.model.GooglePlace;
 import com.tripmate.tripmate_backend.model.PlaceCacheEntity;
+import com.tripmate.tripmate_backend.model.TripPlan;
+import com.tripmate.tripmate_backend.model.PlanRequest;
 import com.tripmate.tripmate_backend.repository.PlaceCacheRepository;
 
 class GooglePlaceVerifierTest {
@@ -154,6 +156,33 @@ class GooglePlaceVerifierTest {
 		assertThat(GooglePlaceVerifier.credit(new GooglePlace.Photo("p", 1, 1, null))).isEqualTo("Google Maps");
 		assertThat(GooglePlaceVerifier.credit(new GooglePlace.Photo("p", 1, 1,
 				List.of(new GooglePlace.Author("A", null), new GooglePlace.Author("B", null))))).isEqualTo("A, B");
+	}
+
+	@Test
+	void locatesTheStayOnGoogle() {
+		google("Hotel Granvia, Kyoto, Japan", place("Hotel Granvia Kyoto", "OPERATIONAL", 0, 1, 2, 3, 4, 5, 6));
+		PlanRequest staying = new PlanRequest("Japan", "Kyoto", KYOTO_2_DAYS.startDate(), KYOTO_2_DAYS.endDate(),
+				null, null, null, " Hotel Granvia ");
+
+		TripPlan.Stay stay = verifier.locateStay(staying);
+
+		assertThat(stay.found()).isTrue();
+		assertThat(stay.requested()).isEqualTo("Hotel Granvia");
+		assertThat(stay.name()).isEqualTo("Hotel Granvia Kyoto");
+		assertThat(stay.latitude()).isEqualTo(34.99);
+	}
+
+	@Test
+	void stayNotFoundNoStayAndNoKey() {
+		google("Nowhere Inn, Kyoto, Japan", null);
+		PlanRequest nowhere = new PlanRequest("Japan", "Kyoto", KYOTO_2_DAYS.startDate(), KYOTO_2_DAYS.endDate(),
+				null, null, null, "Nowhere Inn");
+
+		assertThat(verifier.locateStay(nowhere).found()).isFalse();
+		assertThat(verifier.locateStay(KYOTO_2_DAYS)).isNull(); // no stay given
+
+		when(google.isConfigured()).thenReturn(false);
+		assertThat(new GooglePlaceVerifier(google, cache, 30).locateStay(nowhere).found()).isFalse();
 	}
 
 	@Test

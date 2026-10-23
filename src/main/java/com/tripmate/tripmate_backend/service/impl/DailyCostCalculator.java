@@ -1,6 +1,7 @@
 package com.tripmate.tripmate_backend.service.impl;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.stereotype.Component;
@@ -8,11 +9,13 @@ import org.springframework.stereotype.Component;
 import com.tripmate.tripmate_backend.model.PlanRequest;
 import com.tripmate.tripmate_backend.model.TransportMode;
 import com.tripmate.tripmate_backend.model.TripPlan.Budget;
+import com.tripmate.tripmate_backend.model.TripPlan.Stay;
 import com.tripmate.tripmate_backend.model.TripPlan.Stop;
 
 /**
  * Works out the whole group's cost for one day from the stops, a local price list and the
- * traveller's choices. Distances come from the stops' map locations (Google Places).
+ * traveller's choices. Distances come from the stops' map locations (Google Places). When the
+ * hotel's location is known, the day runs hotel → stops → hotel.
  */
 @Component
 public class DailyCostCalculator {
@@ -26,6 +29,10 @@ public class DailyCostCalculator {
 	static final int PEOPLE_PER_CAR = 4;
 
 	public Budget dayBudget(List<Stop> stops, PriceList prices, PlanRequest request, LocalMoney money) {
+		return dayBudget(stops, prices, request, money, null);
+	}
+
+	public Budget dayBudget(List<Stop> stops, PriceList prices, PlanRequest request, LocalMoney money, Stay stay) {
 		int travelers = request.travelersOrDefault();
 		BigDecimal people = BigDecimal.valueOf(travelers);
 		BigDecimal cars = BigDecimal.valueOf((travelers + PEOPLE_PER_CAR - 1) / PEOPLE_PER_CAR);
@@ -34,12 +41,23 @@ public class DailyCostCalculator {
 				.multiply(people);
 		BigDecimal food = prices.meals(request.styleOrDefault()).perDay().multiply(people);
 
+		// The day's route as map points: hotel (if known), each stop, back to the hotel
+		boolean fromHotel = stay != null && stay.hasLocation() && !stops.isEmpty();
+		List<Double[]> route = new ArrayList<>();
+		if (fromHotel) {
+			route.add(new Double[] { stay.latitude(), stay.longitude() });
+		}
+		stops.forEach(s -> route.add(new Double[] { s.latitude(), s.longitude() }));
+		if (fromHotel) {
+			route.add(new Double[] { stay.latitude(), stay.longitude() });
+		}
+
 		int rides = 0;
 		double totalKm = 0;
 		BigDecimal taxiFares = BigDecimal.ZERO;
 		boolean estimated = false;
-		for (int i = 1; i < stops.size(); i++) {
-			Double km = legKm(stops.get(i - 1), stops.get(i));
+		for (int i = 1; i < route.size(); i++) {
+			Double km = roadKm(route.get(i - 1)[0], route.get(i - 1)[1], route.get(i)[0], route.get(i)[1]);
 			if (km == null) {
 				km = UNKNOWN_LEG_KM;
 				estimated = true;
@@ -61,20 +79,26 @@ public class DailyCostCalculator {
 					.multiply(cars);
 		};
 
-		String note = transportNote(mode, rides, stops.size() - 1, totalKm, cars.intValue(), estimated);
+		String note = transportNote(mode, rides, route.size() - 1, totalKm, cars.intValue(), estimated)
+				+ (fromHotel ? ", from and back to " + stay.name() : "");
 		return new Budget(money.money(entry), money.money(food), money.money(transport),
 				money.money(money.round(entry).add(money.round(food)).add(money.round(transport))), note);
 	}
 
 	/** Road distance between two stops in km, or null if either has no map location. */
 	static Double legKm(Stop from, Stop to) {
-		if (from.latitude() == null || from.longitude() == null || to.latitude() == null || to.longitude() == null) {
+		return roadKm(from.latitude(), from.longitude(), to.latitude(), to.longitude());
+	}
+
+	/** Road distance between two map points in km, or null if a point is unknown. */
+	static Double roadKm(Double fromLat, Double fromLng, Double toLat, Double toLng) {
+		if (fromLat == null || fromLng == null || toLat == null || toLng == null) {
 			return null;
 		}
-		double lat1 = Math.toRadians(from.latitude());
-		double lat2 = Math.toRadians(to.latitude());
+		double lat1 = Math.toRadians(fromLat);
+		double lat2 = Math.toRadians(toLat);
 		double dLat = lat2 - lat1;
-		double dLon = Math.toRadians(to.longitude() - from.longitude());
+		double dLon = Math.toRadians(toLng - fromLng);
 		double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
 				+ Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
 		double straightKm = 6371.0 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));

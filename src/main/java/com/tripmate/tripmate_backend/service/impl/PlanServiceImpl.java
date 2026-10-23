@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import com.tripmate.tripmate_backend.model.AiPlanDraft;
 import com.tripmate.tripmate_backend.model.PlanRequest;
 import com.tripmate.tripmate_backend.model.TripPlan;
+import com.tripmate.tripmate_backend.model.TripPlan.Stay;
 import com.tripmate.tripmate_backend.service.PlaceVerifier;
 import com.tripmate.tripmate_backend.service.PlanGenerationException;
 import com.tripmate.tripmate_backend.service.PlanService;
@@ -44,16 +45,29 @@ public class PlanServiceImpl implements PlanService {
 
 	@Override
 	public TripPlan createPlan(PlanRequest request) {
-		TripPlan plan = ai.map(planner -> createAiPlan(planner, request)).orElseGet(() -> samplePlan.build(request));
+		Stay stay = locateStay(request);
+		TripPlan plan = ai.map(planner -> createAiPlan(planner, request, stay))
+				.orElseGet(() -> samplePlan.build(request, stay));
 		return enricher.enrich(plan);
 	}
 
-	private TripPlan createAiPlan(TripPlannerAi planner, PlanRequest request) {
+	/** Where the traveller stays; if the lookup fails the plan goes ahead without hotel trips. */
+	private Stay locateStay(PlanRequest request) {
+		try {
+			return placeVerifier.locateStay(request);
+		}
+		catch (RuntimeException e) {
+			log.warn("Could not look up stay '{}': {}", request.stayAt(), e.getMessage());
+			return request.hasStay() ? new Stay(request.stayAt().trim(), false, null, null, null) : null;
+		}
+	}
+
+	private TripPlan createAiPlan(TripPlannerAi planner, PlanRequest request, Stay stay) {
 		InvalidPlanException lastProblem = null;
 		for (int attempt = 1; attempt <= MAX_AI_ATTEMPTS; attempt++) {
 			try {
 				AiPlanDraft draft = placeVerifier.verify(request, planner.draftPlan(request));
-				return validator.toTripPlan(request, draft);
+				return validator.toTripPlan(request, draft, stay);
 			}
 			catch (InvalidPlanException e) {
 				lastProblem = e;

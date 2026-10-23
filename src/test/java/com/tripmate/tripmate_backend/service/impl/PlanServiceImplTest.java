@@ -94,6 +94,30 @@ class PlanServiceImplTest {
 	}
 
 	@Test
+	void failedStayLookupStillMakesThePlan() {
+		PlaceVerifier lookupFails = new PlaceVerifier() {
+			@Override
+			public AiPlanDraft verify(PlanRequest request, AiPlanDraft draft) {
+				return draft;
+			}
+
+			@Override
+			public TripPlan.Stay locateStay(PlanRequest request) {
+				throw new IllegalStateException("Google is down");
+			}
+		};
+		PlanRequest staying = new PlanRequest("Japan", "Kyoto", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 1),
+				null, null, null, "Hotel Granvia");
+
+		TripPlan plan = new PlanServiceImpl(Optional.empty(), lookupFails, validator, noLiveData, samplePlan)
+				.createPlan(staying);
+
+		assertThat(plan.stay().requested()).isEqualTo("Hotel Granvia");
+		assertThat(plan.stay().found()).isFalse();
+		assertThat(plan.days()).hasSize(1);
+	}
+
+	@Test
 	void givesUpAfterTwoBadDrafts() {
 		PlanServiceImpl service = new PlanServiceImpl(
 				Optional.of(fakeAi(WRONG_DAY_COUNT, WRONG_DAY_COUNT, TestDrafts.validKyoto())), noPlaceCheck, validator, noLiveData, samplePlan);

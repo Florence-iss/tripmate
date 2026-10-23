@@ -34,7 +34,7 @@ class PlanControllerTest {
 	private MockMvc mockMvc;
 
 	@MockitoBean
-	private PlaceVerifier placeVerifier; // not used: AI is off in these tests
+	private PlaceVerifier placeVerifier; // AI is off; only the stay lookup is used (its default: not found)
 
 	@MockitoBean
 	private ExchangeRateClient rates;
@@ -42,6 +42,7 @@ class PlanControllerTest {
 	@BeforeEach
 	void fixRate() {
 		org.mockito.Mockito.when(rates.toSgd("JPY")).thenReturn(Optional.of(new BigDecimal("0.009")));
+		org.mockito.Mockito.when(placeVerifier.locateStay(org.mockito.ArgumentMatchers.any())).thenCallRealMethod();
 	}
 
 	@TestConfiguration
@@ -101,6 +102,26 @@ class PlanControllerTest {
 						 "transport": "HELICOPTER"}
 						"""))
 				.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void echoesStayAndRejectsOverlongStay() throws Exception {
+		mockMvc.perform(post("/plan")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"country": "Japan", "city": "Kyoto", "startDate": "2026-11-01", "endDate": "2026-11-01",
+						 "stayAt": "Hotel Granvia"}
+						"""))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.stay.requested").value("Hotel Granvia"));
+		mockMvc.perform(post("/plan")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"country": "Japan", "city": "Kyoto", "startDate": "2026-11-01", "endDate": "2026-11-01",
+						 "stayAt": "%s"}
+						""".formatted("x".repeat(201))))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.details[0]").value("stayAt must be at most 200 characters"));
 	}
 
 	@Test

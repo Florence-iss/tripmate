@@ -23,6 +23,7 @@ import com.tripmate.tripmate_backend.model.AiPlanDraft;
 import com.tripmate.tripmate_backend.model.GooglePlace;
 import com.tripmate.tripmate_backend.model.PlaceCacheEntity;
 import com.tripmate.tripmate_backend.model.PlanRequest;
+import com.tripmate.tripmate_backend.model.TripPlan.Stay;
 import com.tripmate.tripmate_backend.repository.PlaceCacheRepository;
 import com.tripmate.tripmate_backend.service.PlaceVerifier;
 import com.tripmate.tripmate_backend.service.PlanGenerationException;
@@ -87,6 +88,23 @@ public class GooglePlaceVerifier implements PlaceVerifier {
 		}
 		return new AiPlanDraft.Day(day.dayNumber(), day.date(), day.weatherSummary(), day.minTempC(),
 				day.maxTempC(), kept);
+	}
+
+	@Override
+	public Stay locateStay(PlanRequest request) {
+		if (!request.hasStay()) {
+			return null;
+		}
+		String requested = request.stayAt().trim();
+		if (!google.isConfigured()) {
+			return new Stay(requested, false, null, null, null);
+		}
+		PlaceCacheEntity place = lookup(requested, request);
+		if (!place.isFound() || place.getLatitude() == null) {
+			log.info("Could not find stay '{}' in {}", requested, request.city());
+			return new Stay(requested, false, null, null, null);
+		}
+		return new Stay(requested, true, place.getName(), place.getLatitude(), place.getLongitude());
 	}
 
 	/** Why a place must be dropped, or null to keep it. */

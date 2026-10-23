@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import com.tripmate.tripmate_backend.model.PlanRequest;
 import com.tripmate.tripmate_backend.model.TransportMode;
 import com.tripmate.tripmate_backend.model.TravelStyle;
+import com.tripmate.tripmate_backend.model.TripPlan;
 import com.tripmate.tripmate_backend.model.TripPlan.Budget;
 import com.tripmate.tripmate_backend.model.TripPlan.Money;
 import com.tripmate.tripmate_backend.model.TripPlan.Stop;
@@ -118,6 +119,31 @@ class DailyCostCalculatorTest {
 
 		assertThat(local(budget.food())).isEqualTo(1700);
 		assertThat(local(comfort.food())).isEqualTo(13000);
+	}
+
+	@Test
+	void hotelTripsAreAddedWhenTheStayIsFound() {
+		// Hotel Granvia at Kyoto Station: ~3.5 km by road to Kiyomizu-dera and back from Yasaka Shrine
+		TripPlan.Stay hotel = new TripPlan.Stay("Hotel Granvia", true, "Hotel Granvia Kyoto", 34.9858, 135.7588);
+		Budget withHotel = calculator.dayBudget(List.of(KIYOMIZU, YASAKA), PRICES,
+				trip(1, TravelStyle.MIDRANGE, TransportMode.TRANSIT), YEN, hotel);
+		Budget withoutHotel = calculator.dayBudget(List.of(KIYOMIZU, YASAKA), PRICES,
+				trip(1, TravelStyle.MIDRANGE, TransportMode.TRANSIT), YEN);
+
+		assertThat(local(withoutHotel.transport())).isEqualTo(200); // 1 ride between the two stops
+		assertThat(local(withHotel.transport())).isEqualTo(600); // + hotel → first, last → hotel
+		assertThat(withHotel.transportNote()).startsWith("3 public transport rides")
+				.endsWith(", from and back to Hotel Granvia Kyoto");
+	}
+
+	@Test
+	void stayNotFoundMeansNoHotelTrips() {
+		TripPlan.Stay unknown = new TripPlan.Stay("Somewhere", false, null, null, null);
+		Budget b = calculator.dayBudget(List.of(KIYOMIZU, YASAKA), PRICES,
+				trip(1, TravelStyle.MIDRANGE, TransportMode.TRANSIT), YEN, unknown);
+
+		assertThat(local(b.transport())).isEqualTo(200);
+		assertThat(b.transportNote()).doesNotContain("hotel", "back to");
 	}
 
 	@Test

@@ -34,7 +34,9 @@ React Native (Expo) and calls this API.
 4. Try it with `plan-request.http` (REST Client extension) or curl
 
 API so far: `POST /plan` with `{country, city, startDate, endDate}` and optional `travelers` (1–12),
-`style` (BUDGET/MIDRANGE/COMFORT) and `transport` (TRANSIT/TAXI/CAR_WITH_DRIVER/SELF_DRIVE) returns a day-by-day plan.
+`style` (BUDGET/MIDRANGE/COMFORT), `transport` (TRANSIT/TAXI/CAR_WITH_DRIVER/SELF_DRIVE) and `stayAt` (hotel or
+area) returns a day-by-day plan. When `stayAt` is found on Google, each day's transport runs hotel → stops → hotel;
+if not, the plan says so (`stay.found=false`) and hotel trips aren't counted.
 Bad requests get a 400, and a failed AI plan gets a 502, both with a short `{error, details}` body.
 
 Code is in `src/main/java/com/tripmate/tripmate_backend/`, split into `controller/`, `model/`,

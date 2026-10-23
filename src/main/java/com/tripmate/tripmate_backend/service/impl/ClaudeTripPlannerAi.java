@@ -119,12 +119,15 @@ public class ClaudeTripPlannerAi implements TripPlannerAi {
 		String ask = """
 				Plan a %d-day trip to %s, %s from %s (%s) to %s (%s).
 				Travellers: %d. Style: %s. Getting around by: %s.
-				Return exactly %d days, numbered from 1, with dates in order.
+				%sReturn exactly %d days, numbered from 1, with dates in order.
 				""".formatted(days, request.city(), request.country(),
 				request.startDate(), request.startDate().getDayOfWeek(),
 				request.endDate(), request.endDate().getDayOfWeek(),
 				request.travelersOrDefault(), describe(request.styleOrDefault()),
-				describe(request.transportOrDefault()), days);
+				describe(request.transportOrDefault()),
+				request.hasStay() ? "Staying at: " + request.stayAt().trim()
+						+ ". Start and end each day there; keep travel from it short.\n" : "",
+				days);
 
 		StructuredMessageCreateParams<AiPlanDraft> params = MessageCreateParams.builder()
 				.model(model)

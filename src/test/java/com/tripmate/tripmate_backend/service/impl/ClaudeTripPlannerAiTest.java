@@ -1,0 +1,99 @@
+package com.tripmate.tripmate_backend.service.impl;
+
+import static com.tripmate.tripmate_backend.service.impl.TestDrafts.KYOTO_2_DAYS;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+import com.anthropic.client.okhttp.AnthropicOkHttpClient;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
+import com.tripmate.tripmate_backend.model.AiPlanDraft;
+import com.tripmate.tripmate_backend.service.PlanGenerationException;
+
+/** Uses a fake Anthropic server on localhost; never calls (or pays for) real Claude. */
+class ClaudeTripPlannerAiTest {
+
+	private static final String DRAFT_JSON = """
+			{"localCurrency":"JPY","approxRateToSgd":0.0081,"thingsToBring":["Walking shoes"],
+			 "mustTryFood":[{"name":"Yudofu","description":"Simmered tofu"}],
+			 "carRental":[{"type":"With driver","pricePerDayLocal":30000}],
+			 "days":[{"dayNumber":1,"date":"2026-11-02","weatherSummary":"Usually mild","minTempC":9,"maxTempC":18,
+			   "stops":[{"name":"Kiyomizu-dera","arriveAt":"08:30","openingHours":"6:00–18:00","entryFeeLocal":500,
+			     "limits":[]}],"foodLocal":4500,"transportLocal":1500}]}""";
+
+	private HttpServer server;
+	private final AtomicReference<String> lastRequest = new AtomicReference<>();
+
+	@AfterEach
+	void stop() {
+		if (server != null) {
+			server.stop(0);
+		}
+	}
+
+	/** Starts a fake /v1/messages that answers with the given stop reason and text. */
+	private ClaudeTripPlannerAi plannerAgainstFakeApi(String stopReason, String text) throws IOException {
+		String body = """
+				{"id":"msg_test","type":"message","role":"assistant","model":"claude-opus-5-5",
+				 "content":[{"type":"text","text":%s}],"stop_reason":"%s","stop_sequence":null,
+				 "usage":{"input_tokens":10,"output_tokens":20}}""".formatted(jsonString(text), stopReason);
+		server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.createContext("/v1/messages", exchange -> {
+			lastRequest.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+			byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+			exchange.getResponseHeaders().add("Content-Type", "application/json");
+			exchange.sendResponseHeaders(200, bytes.length);
+			try (OutputStream out = exchange.getResponseBody()) {
+				out.write(bytes);
+			}
+		});
+		server.start();
+		return new ClaudeTripPlannerAi(AnthropicOkHttpClient.builder().apiKey("test-key").maxRetries(0)
+				.baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).build(), "claude-opus-5-5");
+	}
+
+	private static String jsonString(String s) throws IOException {
+		return new ObjectMapper().writeValueAsString(s);
+	}
+
+	@Test
+	void sendsTripAndReadsStructuredPlan() throws IOException {
+		AiPlanDraft draft = plannerAgainstFakeApi("end_turn", DRAFT_JSON).draftPlan(KYOTO_2_DAYS);
+
+		assertThat(draft.localCurrency()).isEqualTo("JPY");
+		assertThat(draft.days().get(0).stops().get(0).name()).isEqualTo("Kiyomizu-dera");
+		assertThat(lastRequest.get())
+				.contains("\"model\":\"claude-opus-5-5\"")
+				.contains("Plan a 2-day trip to Kyoto, Japan")
+				.contains("\"output_config\"");
+	}
+
+	@Test
+	void refusalBecomesClearError() throws IOException {
+		ClaudeTripPlannerAi planner = plannerAgainstFakeApi("refusal", "");
+
+		assertThatThrownBy(() -> planner.draftPlan(KYOTO_2_DAYS))
+				.isInstanceOf(PlanGenerationException.class).hasMessageContaining("declined");
+	}
+
+	@Test
+	void anthropicProviderNeedsApiKey() {
+		assertThatThrownBy(() -> new ClaudeTripPlannerAi("anthropic", "", "", "us-east-1", ""))
+				.isInstanceOf(IllegalStateException.class).hasMessageContaining("ANTHROPIC_API_KEY");
+	}
+
+	@Test
+	void unknownProviderIsRejected() {
+		assertThatThrownBy(() -> new ClaudeTripPlannerAi("openai", "", "key", "us-east-1", ""))
+				.isInstanceOf(IllegalStateException.class).hasMessageContaining("anthropic' or 'bedrock");
+	}
+}

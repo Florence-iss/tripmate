@@ -2,6 +2,7 @@ package com.tripmate.tripmate_backend.service.impl;
 
 import java.time.temporal.ChronoUnit;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -23,14 +24,17 @@ import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 
 /**
- * Claude on Amazon Bedrock writes the draft plan as structured output (JSON matching AiPlanDraft).
- * Only active when tripmate.ai.enabled=true. AWS credentials come from the profile named in
- * tripmate.ai.aws-profile (in ~/.aws/credentials) if set, otherwise the normal AWS chain
- * (env vars, default ~/.aws profile, or the IAM role when deployed).
+ * Claude writes the draft plan as structured output (JSON matching AiPlanDraft).
+ * Only active when tripmate.ai.enabled=true. tripmate.ai.provider picks the connection:
+ * "anthropic" (default) uses Anthropic's API with ANTHROPIC_API_KEY (prepaid credits, hard spending cap);
+ * "bedrock" uses Amazon Bedrock with the AWS profile in tripmate.ai.aws-profile, or the normal AWS chain.
  */
 @Service
 @ConditionalOnProperty(name = "tripmate.ai.enabled", havingValue = "true")
-public class BedrockTripPlannerAi implements TripPlannerAi {
+public class ClaudeTripPlannerAi implements TripPlannerAi {
+
+	static final String DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-5";
+	static final String DEFAULT_BEDROCK_MODEL = "anthropic.claude-opus-5-5";
 
 	private static final String SYSTEM_PROMPT = """
 			You are TripMate, a careful travel planner. You turn a city and dates into a realistic
@@ -50,17 +54,40 @@ public class BedrockTripPlannerAi implements TripPlannerAi {
 	private final AnthropicClient client;
 	private final String model;
 
-	public BedrockTripPlannerAi(
-			@Value("${tripmate.ai.model}") String model,
-			@Value("${tripmate.ai.region}") String region,
+	@Autowired
+	public ClaudeTripPlannerAi(
+			@Value("${tripmate.ai.provider:anthropic}") String provider,
+			@Value("${tripmate.ai.model:}") String model,
+			@Value("${tripmate.ai.anthropic-api-key:}") String anthropicApiKey,
+			@Value("${tripmate.ai.region:us-east-1}") String region,
 			@Value("${tripmate.ai.aws-profile:}") String awsProfile) {
-		this.model = model;
-		BedrockMantleBackend.Builder backend = BedrockMantleBackend.builder().fromEnv().region(Region.of(region));
-		if (!awsProfile.isBlank()) {
-			// awsProfile(...) is ignored after fromEnv(), so pass that profile's credentials explicitly
-			backend.awsCredentialsProvider(ProfileCredentialsProvider.create(awsProfile));
+		switch (provider.trim().toLowerCase()) {
+			case "anthropic" -> {
+				if (anthropicApiKey.isBlank()) {
+					throw new IllegalStateException(
+							"AI_ENABLED=true needs ANTHROPIC_API_KEY (in .env) when AI_PROVIDER is anthropic");
+				}
+				this.client = AnthropicOkHttpClient.builder().apiKey(anthropicApiKey).build();
+				this.model = model.isBlank() ? DEFAULT_ANTHROPIC_MODEL : model;
+			}
+			case "bedrock" -> {
+				BedrockMantleBackend.Builder backend = BedrockMantleBackend.builder().fromEnv().region(Region.of(region));
+				if (!awsProfile.isBlank()) {
+					// awsProfile(...) is ignored after fromEnv(), so pass that profile's credentials explicitly
+					backend.awsCredentialsProvider(ProfileCredentialsProvider.create(awsProfile));
+				}
+				this.client = AnthropicOkHttpClient.builder().backend(backend.build()).build();
+				this.model = model.isBlank() ? DEFAULT_BEDROCK_MODEL : model;
+			}
+			default -> throw new IllegalStateException(
+					"AI_PROVIDER must be 'anthropic' or 'bedrock', not '" + provider + "'");
 		}
-		this.client = AnthropicOkHttpClient.builder().backend(backend.build()).build();
+	}
+
+	/** For tests: use a ready-made client (e.g. pointed at a fake server). */
+	ClaudeTripPlannerAi(AnthropicClient client, String model) {
+		this.client = client;
+		this.model = model;
 	}
 
 	@Override
@@ -86,7 +113,7 @@ public class BedrockTripPlannerAi implements TripPlannerAi {
 			response = client.messages().create(params);
 		}
 		catch (AnthropicException e) {
-			throw new PlanGenerationException("Claude on Bedrock request failed: " + e.getMessage(), e);
+			throw new PlanGenerationException("Claude request failed: " + e.getMessage(), e);
 		}
 
 		StopReason stop = response.stopReason().orElse(null);

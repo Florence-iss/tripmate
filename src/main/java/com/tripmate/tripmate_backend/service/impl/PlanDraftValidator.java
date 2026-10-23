@@ -1,7 +1,6 @@
 package com.tripmate.tripmate_backend.service.impl;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
@@ -45,6 +44,8 @@ public class PlanDraftValidator {
 			problems.add("approxRateToSgd must be greater than 0");
 		}
 
+		LocalMoney pricing = LocalMoney.of(currency, rate.signum() > 0 ? rate : BigDecimal.ONE);
+
 		int expectedDays = (int) ChronoUnit.DAYS.between(request.startDate(), request.endDate()) + 1;
 		List<AiPlanDraft.Day> draftDays = orEmpty(draft.days());
 		if (draftDays.size() != expectedDays) {
@@ -53,7 +54,7 @@ public class PlanDraftValidator {
 
 		List<Day> days = new ArrayList<>();
 		for (int i = 0; i < draftDays.size(); i++) {
-			days.add(checkDay(draftDays.get(i), i + 1, request.startDate().plusDays(i), rate, problems));
+			days.add(checkDay(draftDays.get(i), i + 1, request.startDate().plusDays(i), pricing, problems));
 		}
 
 		List<String> thingsToBring = nonBlank(draft.thingsToBring());
@@ -70,7 +71,7 @@ public class PlanDraftValidator {
 				problems.add("car rental '" + car.type() + "' has a negative price");
 				continue;
 			}
-			cars.add(new CarRental(car.type().trim(), money(car.pricePerDayLocal(), rate)));
+			cars.add(new CarRental(car.type().trim(), pricing.money(car.pricePerDayLocal())));
 		}
 
 		if (!problems.isEmpty()) {
@@ -80,7 +81,7 @@ public class PlanDraftValidator {
 				currency, thingsToBring, food, cars, days);
 	}
 
-	private Day checkDay(AiPlanDraft.Day d, int expectedNumber, LocalDate expectedDate, BigDecimal rate,
+	private Day checkDay(AiPlanDraft.Day d, int expectedNumber, LocalDate expectedDate, LocalMoney pricing,
 			List<String> problems) {
 		String where = "day " + expectedNumber;
 		if (d == null) {
@@ -128,16 +129,16 @@ public class PlanDraftValidator {
 			if (stop.entryFeeLocal() < 0) {
 				problems.add(stopWhere + " has a negative entry fee");
 			}
-			Money fee = money(stop.entryFeeLocal(), rate);
+			Money fee = pricing.money(stop.entryFeeLocal());
 			entryTotal = entryTotal.add(fee.local());
 			stops.add(new Stop(s + 1, stop.name().trim(), arriveAt,
 					stop.openingHours() == null ? "" : stop.openingHours().trim(), fee, nonBlank(stop.limits())));
 		}
 
-		BigDecimal food = local(d.foodLocal());
-		BigDecimal transport = local(d.transportLocal());
-		Budget budget = new Budget(money(entryTotal, rate), money(food, rate), money(transport, rate),
-				money(entryTotal.add(food).add(transport), rate));
+		BigDecimal food = pricing.round(d.foodLocal());
+		BigDecimal transport = pricing.round(d.transportLocal());
+		Budget budget = new Budget(pricing.money(entryTotal), pricing.money(food), pricing.money(transport),
+				pricing.money(entryTotal.add(food).add(transport)));
 		Weather weather = new Weather(d.weatherSummary() == null ? "" : d.weatherSummary().trim(),
 				d.minTempC(), d.maxTempC());
 		return new Day(expectedNumber, expectedDate, weather, stops, budget);
@@ -160,18 +161,6 @@ public class PlanDraftValidator {
 		catch (DateTimeParseException e) {
 			return null;
 		}
-	}
-
-	private static Money money(double local, BigDecimal rate) {
-		return money(local(local), rate);
-	}
-
-	private static Money money(BigDecimal local, BigDecimal rate) {
-		return new Money(local, local.multiply(rate).setScale(2, RoundingMode.HALF_UP));
-	}
-
-	private static BigDecimal local(double amount) {
-		return BigDecimal.valueOf(amount).setScale(2, RoundingMode.HALF_UP);
 	}
 
 	private static List<String> nonBlank(List<String> values) {

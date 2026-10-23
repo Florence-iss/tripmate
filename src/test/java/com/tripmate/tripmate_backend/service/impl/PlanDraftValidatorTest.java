@@ -35,6 +35,23 @@ class PlanDraftValidatorTest {
 	}
 
 	@Test
+	void roundsYenToWholeUnitsAndKeepsCentsForBaht() {
+		AiPlanDraft yen = new AiPlanDraft("JPY", 0.0081, List.of(), List.of(), List.of(), List.of(
+				new AiPlanDraft.Day(1, "2026-11-02", "Mild", 9, 18, List.of(stop("Gion", "09:00", 499.6)), 4523.37, 1500.4),
+				day(2, "2026-11-03", List.of(stop("Nijo Castle", "10:00", 800)))));
+		TripPlan.Budget b = validator.toTripPlan(KYOTO_2_DAYS, yen).days().get(0).budget();
+		assertThat(b.entry().local()).isEqualByComparingTo("500").extracting(BigDecimal::scale).isEqualTo(0);
+		assertThat(b.food().local()).isEqualByComparingTo("4523");
+		assertThat(b.total().local()).isEqualByComparingTo("6523"); // 500 + 4523 + 1500
+
+		AiPlanDraft baht = new AiPlanDraft("THB", 0.038, List.of(), List.of(), List.of(), List.of(
+				new AiPlanDraft.Day(1, "2026-11-02", "Hot", 25, 33, List.of(stop("Wat Pho", "09:00", 300)), 450.5, 120.25),
+				day(2, "2026-11-03", List.of(stop("Wat Arun", "10:00", 200)))));
+		assertThat(validator.toTripPlan(KYOTO_2_DAYS, baht).days().get(0).budget().food().local())
+				.isEqualByComparingTo("450.50").extracting(BigDecimal::scale).isEqualTo(2);
+	}
+
+	@Test
 	void rejectsWrongNumberOfDays() {
 		AiPlanDraft oneDay = draft(List.of(day(1, "2026-11-02", List.of(stop("Gion", "10:00", 0)))));
 

@@ -1,11 +1,9 @@
 package com.tripmate.tripmate_backend.service.impl;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Currency;
 import java.util.List;
 import java.util.Optional;
 
@@ -99,16 +97,14 @@ public class SamplePlanBuilder {
 	}
 
 	/** Turns SGD sample prices into local amounts, rounded the way that currency is written. */
-	private record Pricing(String currency, BigDecimal rateToSgd) {
+	private record Pricing(String currency, LocalMoney rounding) {
 
-		/** Small-value currencies (one unit under 1 SGD cent, e.g. MMK, VND) are priced in whole units. */
-		private static final BigDecimal ONE_CENT = new BigDecimal("0.01");
+		Pricing(String currency, BigDecimal rateToSgd) {
+			this(currency, LocalMoney.of(currency, rateToSgd));
+		}
 
 		Money money(BigDecimal sgd) {
-			int digits = rateToSgd.compareTo(ONE_CENT) < 0 ? 0
-					: Math.max(0, Currency.getInstance(currency).getDefaultFractionDigits());
-			BigDecimal local = sgd.divide(rateToSgd, digits, RoundingMode.HALF_UP);
-			return toMoney(local);
+			return rounding.fromSgd(sgd);
 		}
 
 		Money sum(Money... parts) {
@@ -116,11 +112,7 @@ public class SamplePlanBuilder {
 			for (Money part : parts) {
 				local = local.add(part.local());
 			}
-			return toMoney(local);
-		}
-
-		private Money toMoney(BigDecimal local) {
-			return new Money(local, local.multiply(rateToSgd).setScale(2, RoundingMode.HALF_UP));
+			return rounding.money(local);
 		}
 	}
 }

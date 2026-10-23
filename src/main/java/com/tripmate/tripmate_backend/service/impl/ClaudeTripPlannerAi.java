@@ -17,6 +17,8 @@ import com.anthropic.models.messages.StructuredMessage;
 import com.anthropic.models.messages.StructuredMessageCreateParams;
 import com.tripmate.tripmate_backend.model.AiPlanDraft;
 import com.tripmate.tripmate_backend.model.PlanRequest;
+import com.tripmate.tripmate_backend.model.TransportMode;
+import com.tripmate.tripmate_backend.model.TravelStyle;
 import com.tripmate.tripmate_backend.service.PlanGenerationException;
 import com.tripmate.tripmate_backend.service.TripPlannerAi;
 
@@ -47,8 +49,12 @@ public class ClaudeTripPlannerAi implements TripPlannerAi {
 			- Give opening hours, the adult entry fee in local currency (0 if free), and any limits a visitor
 			  must know: closed days, dress codes, last entry, booking needed, age or photo rules.
 			- Weather is the typical weather for that place and time of year, not a forecast.
-			- Food and transport costs are realistic mid-range estimates per person per day in local currency.
-			- Prices are estimates; they are checked against real data later.
+			- Fit the plan to the travellers: how they get around changes how far apart places can be
+			  (public transport and taxis suit the city; a car makes day trips practical).
+			- Give a price list of typical current local prices in local currency: meal prices per person for
+			  each style, one public transport ride, taxi starting fare and price per km, a car with driver
+			  per day, a self-drive car per day, and fuel per km. Do not add up any totals; the backend does that.
+			- Prices are estimates; they are checked against sensible ranges before use.
 			""";
 
 	private final AnthropicClient client;
@@ -84,6 +90,23 @@ public class ClaudeTripPlannerAi implements TripPlannerAi {
 		}
 	}
 
+	private static String describe(TravelStyle style) {
+		return switch (style) {
+			case BUDGET -> "budget (street food, simple places)";
+			case MIDRANGE -> "mid-range";
+			case COMFORT -> "comfort (good restaurants)";
+		};
+	}
+
+	private static String describe(TransportMode mode) {
+		return switch (mode) {
+			case TRANSIT -> "public transport and walking";
+			case TAXI -> "taxi";
+			case CAR_WITH_DRIVER -> "car with driver";
+			case SELF_DRIVE -> "self-drive car";
+		};
+	}
+
 	/** For tests: use a ready-made client (e.g. pointed at a fake server). */
 	ClaudeTripPlannerAi(AnthropicClient client, String model) {
 		this.client = client;
@@ -95,10 +118,13 @@ public class ClaudeTripPlannerAi implements TripPlannerAi {
 		long days = ChronoUnit.DAYS.between(request.startDate(), request.endDate()) + 1;
 		String ask = """
 				Plan a %d-day trip to %s, %s from %s (%s) to %s (%s).
+				Travellers: %d. Style: %s. Getting around by: %s.
 				Return exactly %d days, numbered from 1, with dates in order.
 				""".formatted(days, request.city(), request.country(),
 				request.startDate(), request.startDate().getDayOfWeek(),
-				request.endDate(), request.endDate().getDayOfWeek(), days);
+				request.endDate(), request.endDate().getDayOfWeek(),
+				request.travelersOrDefault(), describe(request.styleOrDefault()),
+				describe(request.transportOrDefault()), days);
 
 		StructuredMessageCreateParams<AiPlanDraft> params = MessageCreateParams.builder()
 				.model(model)

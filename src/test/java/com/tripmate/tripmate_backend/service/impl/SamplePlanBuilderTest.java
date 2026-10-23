@@ -39,9 +39,9 @@ class SamplePlanBuilderTest {
 		TripPlan.Day day = plan.days().get(0);
 		assertThat(day.stops().get(0).entryFee().local()).isEqualByComparingTo("7500");
 		assertThat(day.stops().get(0).entryFee().sgd()).isEqualByComparingTo("4.50");
-		// total = sum of the local parts: 7500 + 0 + 18000 entry, 67500 food, 22500 transport
-		assertThat(day.budget().total().local()).isEqualByComparingTo("115500");
-		assertThat(day.budget().total().sgd()).isEqualByComparingTo("69.30");
+		// entry 7500 + 0 + 18000, mid-range meals 13333 + 25000 + 36667, 2 transit rides × 2500
+		assertThat(day.budget().total().local()).isEqualByComparingTo("105500");
+		assertThat(day.budget().total().sgd()).isEqualByComparingTo("63.30");
 	}
 
 	@Test
@@ -59,13 +59,13 @@ class SamplePlanBuilderTest {
 		when(down.toSgd("JPY")).thenThrow(new ResourceAccessException("timeout"));
 		ExchangeRateClient unused = mock(ExchangeRateClient.class);
 
-		TripPlan rateDown = new SamplePlanBuilder(down).build(trip("Japan", "Kyoto"));
-		TripPlan unknown = new SamplePlanBuilder(unused).build(trip("Atlantis", "Poseidonia"));
+		TripPlan rateDown = new SamplePlanBuilder(down, new DailyCostCalculator()).build(trip("Japan", "Kyoto"));
+		TripPlan unknown = new SamplePlanBuilder(unused, new DailyCostCalculator()).build(trip("Atlantis", "Poseidonia"));
 
 		for (TripPlan plan : new TripPlan[] { rateDown, unknown }) {
 			assertThat(plan.localCurrency()).isEqualTo("SGD");
-			assertThat(plan.days().get(0).budget().total().local()).isEqualByComparingTo("69.30");
-			assertThat(plan.days().get(0).budget().total().sgd()).isEqualByComparingTo("69.30");
+			assertThat(plan.days().get(0).budget().total().local()).isEqualByComparingTo("63.30");
+			assertThat(plan.days().get(0).budget().total().sgd()).isEqualByComparingTo("63.30");
 		}
 	}
 
@@ -74,14 +74,14 @@ class SamplePlanBuilderTest {
 		ExchangeRateClient noRate = mock(ExchangeRateClient.class);
 		when(noRate.toSgd("MMK")).thenReturn(Optional.empty());
 
-		assertThat(new SamplePlanBuilder(noRate).build(trip("Myanmar", "Yangon")).localCurrency()).isEqualTo("SGD");
+		assertThat(new SamplePlanBuilder(noRate, new DailyCostCalculator()).build(trip("Myanmar", "Yangon")).localCurrency()).isEqualTo("SGD");
 	}
 
 	@Test
 	void japanAtOldPlaceholderRateKeepsFamiliarAmounts() {
 		TripPlan plan = TestDrafts.samplePlanBuilderAt("JPY", "0.009").build(trip("Japan", "Kyoto"));
 
-		assertThat(plan.days().get(0).budget().total().local()).isEqualByComparingTo("7700");
+		assertThat(plan.days().get(0).budget().total().local()).isEqualByComparingTo("7034");
 		assertThat(plan.carRental().get(0).pricePerDay().local()).isEqualByComparingTo(new BigDecimal("25000"));
 	}
 }

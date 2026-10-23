@@ -23,7 +23,7 @@ import com.tripmate.tripmate_backend.service.TripPlannerAi;
 
 class PlanServiceImplTest {
 
-	private final PlanDraftValidator validator = new PlanDraftValidator();
+	private final PlanDraftValidator validator = TestDrafts.validator();
 	private final PlaceVerifier noPlaceCheck = (request, draft) -> draft;
 	private final TripPlanEnricher noLiveData = p -> p;
 	private final SamplePlanBuilder samplePlan = TestDrafts.samplePlanBuilderAt("JPY", "0.009");
@@ -48,7 +48,7 @@ class PlanServiceImplTest {
 			Budget b = day.budget();
 			assertThat(b.total().local()).isEqualByComparingTo(
 					b.entry().local().add(b.food().local()).add(b.transport().local()));
-			assertThat(b.total().sgd()).isEqualByComparingTo(new BigDecimal("69.30"));
+			assertThat(b.total().sgd()).isEqualByComparingTo(new BigDecimal("63.31")); // 7034 JPY × 0.009
 		}
 	}
 
@@ -83,7 +83,7 @@ class PlanServiceImplTest {
 				}
 				AiPlanDraft.Day d1 = draft.days().get(0);
 				AiPlanDraft.Day empty = new AiPlanDraft.Day(1, d1.date(), d1.weatherSummary(), d1.minTempC(),
-						d1.maxTempC(), List.of(), d1.foodLocal(), d1.transportLocal());
+						d1.maxTempC(), List.of());
 				return TestDrafts.draft(List.of(empty, draft.days().get(1)));
 			}
 		};

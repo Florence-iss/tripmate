@@ -11,6 +11,9 @@ public record TripPlan(
 		String city,
 		LocalDate startDate,
 		LocalDate endDate,
+		int travelers,
+		TravelStyle style,
+		TransportMode transport,
 		String localCurrency,
 		List<String> thingsToBring,
 		List<Food> mustTryFood,
@@ -25,13 +28,21 @@ public record TripPlan(
 			Budget budget) {
 	}
 
+	/** latitude/longitude come from Google Places; null when unknown (e.g. sample plan). */
 	public record Stop(
 			int order,
 			String name,
 			LocalTime arriveAt,
 			String openingHours,
 			Money entryFee,
-			List<String> limits) {
+			List<String> limits,
+			Double latitude,
+			Double longitude) {
+
+		public Stop(int order, String name, LocalTime arriveAt, String openingHours, Money entryFee,
+				List<String> limits) {
+			this(order, name, arriveAt, openingHours, entryFee, limits, null, null);
+		}
 	}
 
 	public record Weather(String summary, int minTempC, int maxTempC) {
@@ -40,10 +51,15 @@ public record TripPlan(
 	public record Food(String name, String description) {
 	}
 
+	/** Price per car per day. */
 	public record CarRental(String type, Money pricePerDay) {
 	}
 
-	public record Budget(Money entry, Money food, Money transport, Money total) {
+	/**
+	 * The whole group's cost for one day, worked out by the backend.
+	 * transportNote explains it, e.g. "3 taxi rides, about 9 km".
+	 */
+	public record Budget(Money entry, Money food, Money transport, Money total, String transportNote) {
 	}
 
 	/** An amount in local money plus the same amount in SGD. */

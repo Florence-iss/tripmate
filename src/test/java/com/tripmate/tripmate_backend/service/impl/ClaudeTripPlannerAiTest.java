@@ -25,10 +25,14 @@ class ClaudeTripPlannerAiTest {
 	private static final String DRAFT_JSON = """
 			{"localCurrency":"JPY","approxRateToSgd":0.0081,"thingsToBring":["Walking shoes"],
 			 "mustTryFood":[{"name":"Yudofu","description":"Simmered tofu"}],
-			 "carRental":[{"type":"With driver","pricePerDayLocal":30000}],
+			 "prices":{"budgetMeals":{"breakfast":300,"lunch":600,"dinner":800},
+			   "midrangeMeals":{"breakfast":800,"lunch":1500,"dinner":2200},
+			   "comfortMeals":{"breakfast":2000,"lunch":4000,"dinner":7000},
+			   "transitFarePerRide":200,"taxiBaseFare":500,"taxiPerKm":400,"carWithDriverPerDay":25000,
+			   "selfDrivePerDay":8000,"fuelPerKm":20},
 			 "days":[{"dayNumber":1,"date":"2026-11-02","weatherSummary":"Usually mild","minTempC":9,"maxTempC":18,
 			   "stops":[{"name":"Kiyomizu-dera","arriveAt":"08:30","openingHours":"6:00–18:00","entryFeeLocal":500,
-			     "limits":[]}],"foodLocal":4500,"transportLocal":1500}]}""";
+			     "limits":[]}]}]}""";
 
 	private HttpServer server;
 	private final AtomicReference<String> lastRequest = new AtomicReference<>();
@@ -71,6 +75,7 @@ class ClaudeTripPlannerAiTest {
 
 		assertThat(draft.localCurrency()).isEqualTo("JPY");
 		assertThat(draft.days().get(0).stops().get(0).name()).isEqualTo("Kiyomizu-dera");
+		assertThat(draft.prices().taxiPerKm()).isEqualTo(400);
 		assertThat(lastRequest.get())
 				.contains("\"model\":\"claude-opus-5-5\"")
 				.contains("Plan a 2-day trip to Kyoto, Japan")

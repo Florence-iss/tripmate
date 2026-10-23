@@ -49,7 +49,8 @@ class GooglePlaceVerifierTest {
 				.mapToObj(d -> new GooglePlace.Period(new GooglePlace.Point(d, 6, 0), new GooglePlace.Point(d, 18, 0)))
 				.toList();
 		return new GooglePlace("id-" + name, new GooglePlace.DisplayName(name), "Kyoto", status,
-				new GooglePlace.OpeningHours(periods, HOURS), "https://maps.google.com/?q=" + name);
+				new GooglePlace.OpeningHours(periods, HOURS), "https://maps.google.com/?q=" + name,
+				new GooglePlace.LatLng(34.99, 135.78));
 	}
 
 	private void google(String query, GooglePlace result) {
@@ -72,6 +73,8 @@ class GooglePlaceVerifierTest {
 		assertThat(kept.openingHours()).isEqualTo("6:00 AM – 6:00 PM");
 		assertThat(kept.entryFeeLocal()).isEqualTo(500); // fees stay AI estimates
 		assertThat(kept.arriveAt()).isEqualTo("08:30");
+		assertThat(kept.latitude()).isEqualTo(34.99); // map location from Google, for distances
+		assertThat(kept.longitude()).isEqualTo(135.78);
 	}
 
 	@Test
@@ -92,7 +95,8 @@ class GooglePlaceVerifierTest {
 	@Test
 	void usesFreshCacheInsteadOfCallingGoogle() {
 		PlaceCacheEntity cached = new PlaceCacheEntity("gion, kyoto, japan");
-		cached.update(true, "id", "Gion", "Kyoto", "OPERATIONAL", null, null, null, OffsetDateTime.now().minusDays(1));
+		cached.update(true, "id", "Gion", "Kyoto", "OPERATIONAL", null, null, null, 35.0, 135.77,
+				OffsetDateTime.now().minusDays(1));
 		when(cache.findByQueryKey("gion, kyoto, japan")).thenReturn(Optional.of(cached));
 		AiPlanDraft in = draft(List.of(day(1, "2026-11-02", List.of(stop("Gion", "09:00", 0)))));
 
@@ -106,7 +110,8 @@ class GooglePlaceVerifierTest {
 	@Test
 	void refreshesCacheOlderThanLimit() {
 		PlaceCacheEntity old = new PlaceCacheEntity("gion, kyoto, japan");
-		old.update(true, "id", "Gion", "Kyoto", "OPERATIONAL", null, null, null, OffsetDateTime.now().minusDays(31));
+		old.update(true, "id", "Gion", "Kyoto", "OPERATIONAL", null, null, null, 35.0, 135.77,
+				OffsetDateTime.now().minusDays(31));
 		when(cache.findByQueryKey("gion, kyoto, japan")).thenReturn(Optional.of(old));
 		google("Gion, Kyoto, Japan", null);
 		AiPlanDraft in = draft(List.of(day(1, "2026-11-02", List.of(stop("Gion", "09:00", 0)))));

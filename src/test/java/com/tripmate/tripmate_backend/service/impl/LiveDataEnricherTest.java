@@ -40,9 +40,9 @@ class LiveDataEnricherTest {
 		when(weather.findCity("Kyoto", "Japan")).thenReturn(Optional.of(KYOTO));
 	}
 
-	/** The free sample plan (local amounts: entry 1700, food 4500, transport 1500, total 7700 JPY). */
+	/** The free sample plan (local amounts: entry 1700, food 5000, transport 334, total 7034 JPY). */
 	private static TripPlan samplePlan(LocalDate start, LocalDate end) {
-		return new PlanServiceImpl(Optional.empty(), (r, d) -> d, new PlanDraftValidator(), p -> p,
+		return new PlanServiceImpl(Optional.empty(), (r, d) -> d, TestDrafts.validator(), p -> p,
 				TestDrafts.samplePlanBuilderAt("JPY", "0.009"))
 				.createPlan(new PlanRequest("Japan", "Kyoto", start, end));
 	}
@@ -53,8 +53,8 @@ class LiveDataEnricherTest {
 		TripPlan plan = enricher.enrich(samplePlan(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 1)));
 
 		TripPlan.Budget budget = plan.days().get(0).budget();
-		assertThat(budget.total().local()).isEqualByComparingTo("7700");
-		assertThat(budget.total().sgd()).isEqualByComparingTo("61.60"); // 7700 × 0.008
+		assertThat(budget.total().local()).isEqualByComparingTo("7034");
+		assertThat(budget.total().sgd()).isEqualByComparingTo("56.27"); // 7034 × 0.008
 		assertThat(plan.days().get(0).stops().get(0).entryFee().sgd()).isEqualByComparingTo("4.00");
 		assertThat(plan.carRental().get(0).pricePerDay().sgd()).isEqualByComparingTo("200.00");
 	}

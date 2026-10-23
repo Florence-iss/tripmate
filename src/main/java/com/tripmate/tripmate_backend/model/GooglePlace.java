@@ -9,7 +9,11 @@ public record GooglePlace(
 		String formattedAddress,
 		String businessStatus, // OPERATIONAL, CLOSED_TEMPORARILY or CLOSED_PERMANENTLY
 		OpeningHours regularOpeningHours,
-		String googleMapsUri) {
+		String googleMapsUri,
+		LatLng location) {
+
+	public record LatLng(double latitude, double longitude) {
+	}
 
 	public record DisplayName(String text) {
 	}

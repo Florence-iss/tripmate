@@ -16,7 +16,7 @@ import com.tripmate.tripmate_backend.model.GooglePlace;
 public class GooglePlacesClient {
 
 	static final String FIELD_MASK = "places.id,places.displayName,places.formattedAddress,"
-			+ "places.businessStatus,places.regularOpeningHours,places.googleMapsUri";
+			+ "places.businessStatus,places.regularOpeningHours,places.googleMapsUri,places.location";
 
 	private final RestClient restClient;
 	private final String apiKey;

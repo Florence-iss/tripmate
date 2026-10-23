@@ -21,12 +21,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.tripmate.tripmate_backend.service.PlaceVerifier;
 import com.tripmate.tripmate_backend.service.TripPlanEnricher;
 import com.tripmate.tripmate_backend.service.impl.PlanDraftValidator;
+import com.tripmate.tripmate_backend.service.impl.DailyCostCalculator;
 import com.tripmate.tripmate_backend.service.impl.ExchangeRateClient;
 import com.tripmate.tripmate_backend.service.impl.PlanServiceImpl;
 import com.tripmate.tripmate_backend.service.impl.SamplePlanBuilder;
 
 @WebMvcTest(PlanController.class)
-@Import({ PlanServiceImpl.class, PlanDraftValidator.class, SamplePlanBuilder.class })
+@Import({ PlanServiceImpl.class, PlanDraftValidator.class, SamplePlanBuilder.class, DailyCostCalculator.class })
 class PlanControllerTest {
 
 	@Autowired
@@ -64,8 +65,42 @@ class PlanControllerTest {
 				.andExpect(jsonPath("$.days.length()").value(3))
 				.andExpect(jsonPath("$.days[0].date").value("2026-11-01"))
 				.andExpect(jsonPath("$.days[0].stops[0].order").value(1))
-				.andExpect(jsonPath("$.days[0].budget.total.local").value(7700))
-				.andExpect(jsonPath("$.days[0].budget.total.sgd").value(69.30));
+				.andExpect(jsonPath("$.days[0].budget.total.local").value(7034))
+				.andExpect(jsonPath("$.days[0].budget.total.sgd").value(63.31));
+	}
+
+	@Test
+	void acceptsTravellersStyleAndTransport() throws Exception {
+		mockMvc.perform(post("/plan")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"country": "Japan", "city": "Kyoto", "startDate": "2026-11-01", "endDate": "2026-11-01",
+						 "travelers": 2, "style": "COMFORT", "transport": "TAXI"}
+						"""))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.travelers").value(2))
+				.andExpect(jsonPath("$.style").value("COMFORT"))
+				.andExpect(jsonPath("$.transport").value("TAXI"))
+				.andExpect(jsonPath("$.days[0].budget.transportNote").exists());
+	}
+
+	@Test
+	void rejectsTooManyTravellersAndUnknownOptions() throws Exception {
+		mockMvc.perform(post("/plan")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"country": "Japan", "city": "Kyoto", "startDate": "2026-11-01", "endDate": "2026-11-01",
+						 "travelers": 20}
+						"""))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.details[0]").value("travelers must be 1 to 12"));
+		mockMvc.perform(post("/plan")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"country": "Japan", "city": "Kyoto", "startDate": "2026-11-01", "endDate": "2026-11-01",
+						 "transport": "HELICOPTER"}
+						"""))
+				.andExpect(status().isBadRequest());
 	}
 
 	@Test

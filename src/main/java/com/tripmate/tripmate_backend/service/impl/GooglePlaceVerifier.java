@@ -63,7 +63,7 @@ public class GooglePlaceVerifier implements PlaceVerifier {
 			days.add(day == null || day.stops() == null ? day : verifyDay(request, day));
 		}
 		return new AiPlanDraft(draft.localCurrency(), draft.approxRateToSgd(), draft.thingsToBring(),
-				draft.mustTryFood(), draft.carRental(), days);
+				draft.mustTryFood(), draft.prices(), days);
 	}
 
 	private AiPlanDraft.Day verifyDay(PlanRequest request, AiPlanDraft.Day day) {
@@ -82,10 +82,11 @@ public class GooglePlaceVerifier implements PlaceVerifier {
 			}
 			String hours = date == null ? null : hoursOn(place, date.getDayOfWeek());
 			kept.add(new AiPlanDraft.Stop(place.getName(), stop.arriveAt(),
-					hours != null ? hours : stop.openingHours(), stop.entryFeeLocal(), stop.limits()));
+					hours != null ? hours : stop.openingHours(), stop.entryFeeLocal(), stop.limits(),
+					place.getLatitude(), place.getLongitude()));
 		}
 		return new AiPlanDraft.Day(day.dayNumber(), day.date(), day.weatherSummary(), day.minTempC(),
-				day.maxTempC(), kept, day.foodLocal(), day.transportLocal());
+				day.maxTempC(), kept);
 	}
 
 	/** Why a place must be dropped, or null to keep it. */
@@ -110,7 +111,10 @@ public class GooglePlaceVerifier implements PlaceVerifier {
 		String query = name.trim() + ", " + request.city().trim() + ", " + request.country().trim();
 		String key = query.toLowerCase(Locale.ROOT);
 		Optional<PlaceCacheEntity> cached = cache.findByQueryKey(key);
-		if (cached.isPresent() && cached.get().getFetchedAt().isAfter(OffsetDateTime.now().minusDays(cacheDays))) {
+		// entries saved before we stored map locations are refreshed once
+		boolean missingLocation = cached.isPresent() && cached.get().isFound() && cached.get().getLatitude() == null;
+		if (cached.isPresent() && !missingLocation
+				&& cached.get().getFetchedAt().isAfter(OffsetDateTime.now().minusDays(cacheDays))) {
 			return cached.get();
 		}
 
@@ -125,7 +129,7 @@ public class GooglePlaceVerifier implements PlaceVerifier {
 		PlaceCacheEntity entry = cached.orElseGet(() -> new PlaceCacheEntity(key));
 		OffsetDateTime now = OffsetDateTime.now();
 		if (result.isEmpty()) {
-			entry.update(false, null, null, null, null, null, null, null, now);
+			entry.update(false, null, null, null, null, null, null, null, null, null, now);
 		}
 		else {
 			GooglePlace p = result.get();
@@ -135,7 +139,9 @@ public class GooglePlaceVerifier implements PlaceVerifier {
 					p.formattedAddress(), p.businessStatus(), openDays(hours),
 					hours == null || hours.weekdayDescriptions() == null ? null
 							: String.join("\n", hours.weekdayDescriptions()),
-					p.googleMapsUri(), now);
+					p.googleMapsUri(),
+					p.location() == null ? null : p.location().latitude(),
+					p.location() == null ? null : p.location().longitude(), now);
 		}
 		return cache.save(entry);
 	}

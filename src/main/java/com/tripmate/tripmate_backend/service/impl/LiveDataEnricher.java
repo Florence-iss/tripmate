@@ -77,14 +77,14 @@ public class LiveDataEnricher implements TripPlanEnricher {
 		BigDecimal r = rate.get();
 		List<Day> days = plan.days().stream().map(d -> new Day(d.dayNumber(), d.date(), d.weather(),
 				d.stops().stream().map(s -> new Stop(s.order(), s.name(), s.arriveAt(), s.openingHours(),
-						convert(s.entryFee(), r), s.limits())).toList(),
+						convert(s.entryFee(), r), s.limits(), s.latitude(), s.longitude())).toList(),
 				new Budget(convert(d.budget().entry(), r), convert(d.budget().food(), r),
-						convert(d.budget().transport(), r), convert(d.budget().total(), r))))
+						convert(d.budget().transport(), r), convert(d.budget().total(), r),
+						d.budget().transportNote())))
 				.toList();
 		List<CarRental> cars = plan.carRental().stream()
 				.map(c -> new CarRental(c.type(), convert(c.pricePerDay(), r))).toList();
-		return new TripPlan(plan.country(), plan.city(), plan.startDate(), plan.endDate(), plan.localCurrency(),
-				plan.thingsToBring(), plan.mustTryFood(), cars, days);
+		return rebuild(plan, cars, days);
 	}
 
 	private TripPlan withForecast(TripPlan plan) {
@@ -106,8 +106,13 @@ public class LiveDataEnricher implements TripPlanEnricher {
 						? new Day(d.dayNumber(), d.date(), forecast.get(d.date()), d.stops(), d.budget())
 						: d)
 				.toList();
-		return new TripPlan(plan.country(), plan.city(), plan.startDate(), plan.endDate(), plan.localCurrency(),
-				plan.thingsToBring(), plan.mustTryFood(), plan.carRental(), days);
+		return rebuild(plan, plan.carRental(), days);
+	}
+
+	private static TripPlan rebuild(TripPlan plan, List<CarRental> cars, List<Day> days) {
+		return new TripPlan(plan.country(), plan.city(), plan.startDate(), plan.endDate(), plan.travelers(),
+				plan.style(), plan.transport(), plan.localCurrency(), plan.thingsToBring(), plan.mustTryFood(), cars,
+				days);
 	}
 
 	private static Map<LocalDate, Weather> toWeather(OpenMeteo.Daily daily) {

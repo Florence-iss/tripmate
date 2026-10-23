@@ -45,6 +45,10 @@ public class PlaceCacheEntity {
 	@Column(name = "maps_url", length = 500)
 	private String mapsUrl;
 
+	private Double latitude;
+
+	private Double longitude;
+
 	@Column(name = "fetched_at", nullable = false)
 	private OffsetDateTime fetchedAt;
 
@@ -57,7 +61,8 @@ public class PlaceCacheEntity {
 
 	/** Replaces the cached answer with a fresh one from Google. */
 	public void update(boolean found, String googlePlaceId, String name, String address, String businessStatus,
-			String openDays, String weekdayHours, String mapsUrl, OffsetDateTime fetchedAt) {
+			String openDays, String weekdayHours, String mapsUrl, Double latitude, Double longitude,
+			OffsetDateTime fetchedAt) {
 		this.found = found;
 		this.googlePlaceId = googlePlaceId;
 		this.name = name;
@@ -66,6 +71,8 @@ public class PlaceCacheEntity {
 		this.openDays = openDays;
 		this.weekdayHours = weekdayHours;
 		this.mapsUrl = mapsUrl;
+		this.latitude = latitude;
+		this.longitude = longitude;
 		this.fetchedAt = fetchedAt;
 	}
 
@@ -103,6 +110,14 @@ public class PlaceCacheEntity {
 
 	public String getMapsUrl() {
 		return mapsUrl;
+	}
+
+	public Double getLatitude() {
+		return latitude;
+	}
+
+	public Double getLongitude() {
+		return longitude;
 	}
 
 	public OffsetDateTime getFetchedAt() {

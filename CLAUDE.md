@@ -33,15 +33,20 @@ React Native (Expo) and calls this API.
 3. `./mvnw spring-boot:run` — starts the API on http://localhost:8080
 4. Try it with `plan-request.http` (REST Client extension) or curl
 
-API so far: `POST /plan` with `{country, city, startDate, endDate}` returns a day-by-day plan.
+API so far: `POST /plan` with `{country, city, startDate, endDate}` and optional `travelers` (1–12),
+`style` (BUDGET/MIDRANGE/COMFORT) and `transport` (TRANSIT/TAXI/CAR_WITH_DRIVER/SELF_DRIVE) returns a day-by-day plan.
 Bad requests get a 400, and a failed AI plan gets a 502, both with a short `{error, details}` body.
 
 Code is in `src/main/java/com/tripmate/tripmate_backend/`, split into `controller/`, `model/`,
 `repository/`, `service/` (interfaces) and `service/impl/`. How a plan is made (`PlanServiceImpl`):
-1. AI on: Claude drafts it → `GooglePlaceVerifier` drops unreal or closed places → `PlanDraftValidator`
-   checks it and works out totals (one retry if it fails).
+1. AI on: Claude drafts places plus a local price list → `GooglePlaceVerifier` drops unreal or closed
+   places and adds map locations → `PlanDraftValidator` checks it, including that every price is within a
+   sensible SGD range (one retry if it fails).
    AI off: `SamplePlanBuilder` makes a placeholder plan in the country's currency.
-2. `LiveDataEnricher` adds the real forecast and exchange rate.
+2. `DailyCostCalculator` works out each day: entry fees and meals × travellers, transport from real
+   distances between stops (taxis/cars shared 4 per car, legs under 1 km walked). Unit prices are Claude's
+   estimates (no free real price source), but all maths is done in the backend.
+3. `LiveDataEnricher` adds the real forecast and exchange rate.
 
 ## Settings and secrets
 - Local secrets go in `.env` (git-ignored, loaded by `application.properties`), never in code.

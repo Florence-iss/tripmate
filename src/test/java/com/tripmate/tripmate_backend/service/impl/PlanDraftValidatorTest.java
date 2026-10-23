@@ -18,37 +18,66 @@ import com.tripmate.tripmate_backend.model.TripPlan;
 
 class PlanDraftValidatorTest {
 
-	private final PlanDraftValidator validator = new PlanDraftValidator();
+	private final PlanDraftValidator validator = TestDrafts.validator();
 
 	@Test
 	void validDraftBecomesPlanWithBackendComputedTotals() {
 		TripPlan plan = validator.toTripPlan(KYOTO_2_DAYS, TestDrafts.validKyoto());
 
 		assertThat(plan.localCurrency()).isEqualTo("JPY");
+		assertThat(plan.travelers()).isEqualTo(1);
 		assertThat(plan.days()).hasSize(2);
 		TripPlan.Day day1 = plan.days().get(0);
 		assertThat(day1.stops()).extracting(TripPlan.Stop::order).containsExactly(1, 2);
 		assertThat(day1.stops().get(0).arriveAt()).isEqualTo(LocalTime.of(8, 30));
-		// entry 500 + food 4500 + transport 1500, worked out here, not by the AI
-		assertThat(day1.budget().total().local()).isEqualByComparingTo("6500");
-		assertThat(day1.budget().total().sgd()).isEqualByComparingTo(new BigDecimal("58.50"));
+		// entry 500 + mid-range meals 4500 + 1 transit ride 200 (no map location: estimated 3 km)
+		assertThat(day1.budget().total().local()).isEqualByComparingTo("5200");
+		assertThat(day1.budget().total().sgd()).isEqualByComparingTo(new BigDecimal("46.80"));
+		assertThat(day1.budget().transportNote()).isEqualTo("1 public transport ride, about 3 km (estimated)");
+		assertThat(plan.carRental()).extracting(c -> c.pricePerDay().local().intValue()).containsExactly(25000, 8000);
 	}
 
 	@Test
 	void roundsYenToWholeUnitsAndKeepsCentsForBaht() {
-		AiPlanDraft yen = new AiPlanDraft("JPY", 0.0081, List.of(), List.of(), List.of(), List.of(
-				new AiPlanDraft.Day(1, "2026-11-02", "Mild", 9, 18, List.of(stop("Gion", "09:00", 499.6)), 4523.37, 1500.4),
+		AiPlanDraft.Prices fractionalYen = new AiPlanDraft.Prices(new AiPlanDraft.Meals(300, 600, 800),
+				new AiPlanDraft.Meals(800.4, 1500.4, 2200.4), new AiPlanDraft.Meals(2000, 4000, 7000),
+				200.4, 500, 400, 25000, 8000, 20);
+		AiPlanDraft yen = draft("JPY", 0.0081, fractionalYen, List.of(
+				day(1, "2026-11-02", List.of(stop("Gion", "09:00", 499.6), stop("Yasaka Shrine", "11:00", 0))),
 				day(2, "2026-11-03", List.of(stop("Nijo Castle", "10:00", 800)))));
 		TripPlan.Budget b = validator.toTripPlan(KYOTO_2_DAYS, yen).days().get(0).budget();
 		assertThat(b.entry().local()).isEqualByComparingTo("500").extracting(BigDecimal::scale).isEqualTo(0);
-		assertThat(b.food().local()).isEqualByComparingTo("4523");
-		assertThat(b.total().local()).isEqualByComparingTo("6523"); // 500 + 4523 + 1500
+		assertThat(b.food().local()).isEqualByComparingTo("4500"); // 800 + 1500 + 2200
+		assertThat(b.total().local()).isEqualByComparingTo("5200").extracting(BigDecimal::scale).isEqualTo(0);
 
-		AiPlanDraft baht = new AiPlanDraft("THB", 0.038, List.of(), List.of(), List.of(), List.of(
-				new AiPlanDraft.Day(1, "2026-11-02", "Hot", 25, 33, List.of(stop("Wat Pho", "09:00", 300)), 450.5, 120.25),
+		AiPlanDraft.Prices baht = new AiPlanDraft.Prices(new AiPlanDraft.Meals(40, 60, 80),
+				new AiPlanDraft.Meals(100.25, 150.5, 200.75), new AiPlanDraft.Meals(300, 500, 800),
+				16.5, 35, 6.5, 2500, 1200, 2.5);
+		AiPlanDraft bangkok = draft("THB", 0.038, baht, List.of(
+				day(1, "2026-11-02", List.of(stop("Wat Pho", "09:00", 300))),
 				day(2, "2026-11-03", List.of(stop("Wat Arun", "10:00", 200)))));
-		assertThat(validator.toTripPlan(KYOTO_2_DAYS, baht).days().get(0).budget().food().local())
-				.isEqualByComparingTo("450.50").extracting(BigDecimal::scale).isEqualTo(2);
+		assertThat(validator.toTripPlan(KYOTO_2_DAYS, bangkok).days().get(0).budget().food().local())
+				.isEqualByComparingTo("451.50").extracting(BigDecimal::scale).isEqualTo(2);
+	}
+
+	@Test
+	void rejectsPricesFarOutsideSensibleRanges() {
+		AiPlanDraft.Prices silly = new AiPlanDraft.Prices(new AiPlanDraft.Meals(300, 600, 800),
+				new AiPlanDraft.Meals(800, 1500, 2200), new AiPlanDraft.Meals(2000, 4000, 7000),
+				200, 500, 40000, 25000, 8000, 20); // taxi 40,000 yen per km
+		AiPlanDraft bad = draft("JPY", 0.009, silly, TestDrafts.validKyoto().days());
+
+		assertThatThrownBy(() -> validator.toTripPlan(KYOTO_2_DAYS, bad))
+				.isInstanceOf(InvalidPlanException.class)
+				.hasMessageContaining("price list: taxiPerKm of 40000.0 (S$360.00) is outside S$0.05–15.0");
+	}
+
+	@Test
+	void rejectsMissingPriceList() {
+		AiPlanDraft bad = draft("JPY", 0.009, null, TestDrafts.validKyoto().days());
+
+		assertThatThrownBy(() -> validator.toTripPlan(KYOTO_2_DAYS, bad))
+				.isInstanceOf(InvalidPlanException.class).hasMessageContaining("price list is missing");
 	}
 
 	@Test
@@ -76,7 +105,7 @@ class PlanDraftValidatorTest {
 
 	@Test
 	void rejectsUnknownCurrencyAndDayWithoutStops() {
-		AiPlanDraft bad = new AiPlanDraft("XYZ1", 0.009, List.of(), List.of(), List.of(), List.of(
+		AiPlanDraft bad = draft("XYZ1", 0.009, TestDrafts.KYOTO_PRICES, List.of(
 				day(1, "2026-11-02", List.of()), TestDrafts.validKyoto().days().get(1)));
 
 		assertThatThrownBy(() -> validator.toTripPlan(KYOTO_2_DAYS, bad))

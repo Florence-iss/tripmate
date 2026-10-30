@@ -15,7 +15,8 @@ React Native (Expo) and calls this API.
 - PostgreSQL + Flyway (migrations in `src/main/resources/db/migration`, named `V1__...`, `V2__...`)
 - Claude Opus 5.5 via the Anthropic Java SDK, using Anthropic's API with prepaid credits (writes the plan;
   Amazon Bedrock still supported via AI_PROVIDER=bedrock), Google Places
-  API (New) (real names and opening hours), Open-Meteo (weather), open.er-api.com (local money to SGD)
+  API (New) (real names, opening hours, photos, city locations), MET Norway Locationforecast (weather, ~9 days; Open-Meteo's
+  free daily limit is shared per IP and is always used up on Render), open.er-api.com (local money to SGD)
 - Login: Supabase Auth (free tier). The app signs in with Supabase; the backend only checks the login ticket (JWT)
   with Supabase's public keys (Spring Security resource server) — no Supabase secret on the backend.
 - Hosting: Render free web service (Docker, `render.yaml`, Singapore), database = the Supabase project's PostgreSQL

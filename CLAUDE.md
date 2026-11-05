@@ -42,6 +42,8 @@ API so far: `POST /plan` with `{country, city, startDate, endDate}` and optional
 `style` (BUDGET/MIDRANGE/COMFORT), `transport` (TRANSIT/TAXI/CAR_WITH_DRIVER/SELF_DRIVE) and `stayAt` (hotel or
 area) returns a day-by-day plan. When `stayAt` is found on Google, each day's transport runs hotel → stops → hotel;
 if not, the plan says so (`stay.found=false`) and hotel trips aren't counted.
+Trips must start today or later (today in UTC−12, so every time zone works), country and city are at most 100
+characters each (they go into the Claude prompt), and tests use dates counted from today.
 Bad requests get a 400, and a failed AI plan gets a 502, both with a short `{error, details}` body.
 Real AI plans need a login (send the Supabase ticket with `POST /plan`) and are capped by `AiUsageLimiter`
 (default 5 per user and 30 per app per rolling 24 h, kept in the `ai_usage` table); otherwise the sample plan comes

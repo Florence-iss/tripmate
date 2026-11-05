@@ -1,6 +1,7 @@
 package com.tripmate.tripmate_backend.model;
 
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
@@ -14,8 +15,8 @@ import jakarta.validation.constraints.Size;
  * travelers, style and transport may be left out; see the ...OrDefault() methods.
  */
 public record PlanRequest(
-		@NotBlank String country,
-		@NotBlank String city,
+		@NotBlank @Size(max = 100, message = "country must be at most 100 characters") String country,
+		@NotBlank @Size(max = 100, message = "city must be at most 100 characters") String city,
 		@NotNull LocalDate startDate,
 		@NotNull LocalDate endDate,
 		@Min(value = 1, message = "travelers must be 1 to 12") @Max(value = 12, message = "travelers must be 1 to 12")
@@ -57,5 +58,11 @@ public record PlanRequest(
 			return true; // @NotNull reports these
 		}
 		return !endDate.isBefore(startDate) && !endDate.isAfter(startDate.plusDays(13));
+	}
+
+	/** Today in the time zone furthest behind (UTC-12), so a traveller anywhere can plan from their own today. */
+	@AssertTrue(message = "startDate must be today or later")
+	boolean isStartNotInPast() {
+		return startDate == null || !startDate.isBefore(LocalDate.now(ZoneOffset.ofHours(-12)));
 	}
 }

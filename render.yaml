@@ -17,6 +17,8 @@ services:
         sync: false
       - key: SUPABASE_URL
         value: https://cidrtmwlptpjmbyfpxkg.supabase.co
+      - key: SUPABASE_SECRET_KEY  # sb_secret_...; lets DELETE /account delete the Supabase login
+        sync: false
       - key: AI_ENABLED
         value: "true"
       - key: AI_MODEL         # Sonnet answers faster than the default (Opus); leave empty to go back to Opus

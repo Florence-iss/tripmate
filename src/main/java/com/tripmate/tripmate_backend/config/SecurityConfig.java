@@ -25,7 +25,8 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Planning (POST /plan) is open to everyone; saved trips (/trips) need a Supabase login ticket (JWT).
+ * Planning (POST /plan) is open to everyone; saved trips (/trips) and the account (/account) need a Supabase
+ * login ticket (JWT).
  * Tickets are checked with Supabase's public keys, must come from our project (issuer) and be for a
  * signed-in user (audience "authenticated"). No sessions or cookies: every request carries its ticket.
  */
@@ -45,7 +46,7 @@ public class SecurityConfig {
 		http.csrf(csrf -> csrf.disable()) // no cookies, so no cross-site request forgery risk
 				.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.authorizeHttpRequests(auth -> auth
-						.requestMatchers("/trips", "/trips/**").authenticated()
+						.requestMatchers("/trips", "/trips/**", "/account").authenticated()
 						.anyRequest().permitAll())
 				.oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()).authenticationEntryPoint(loginNeeded))
 				.exceptionHandling(ex -> ex.authenticationEntryPoint(loginNeeded));

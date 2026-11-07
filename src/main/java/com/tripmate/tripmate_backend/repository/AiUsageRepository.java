@@ -11,4 +11,7 @@ public interface AiUsageRepository extends JpaRepository<AiUsageEntity, Long> {
 	long countByUsedAtAfter(OffsetDateTime since);
 
 	long countByUserIdAndUsedAtAfter(String userId, OffsetDateTime since);
+
+	/** Deletes all of this user's AI usage records; returns how many. Call inside a transaction. */
+	long deleteByUserId(String userId);
 }

@@ -15,4 +15,7 @@ public interface TripPlanRepository extends JpaRepository<TripPlanEntity, Long> 
 	Optional<TripPlanEntity> findByIdAndUserId(Long id, String userId);
 
 	long countByUserId(String userId);
+
+	/** Deletes all of this user's trips; returns how many. Call inside a transaction. */
+	long deleteByUserId(String userId);
 }

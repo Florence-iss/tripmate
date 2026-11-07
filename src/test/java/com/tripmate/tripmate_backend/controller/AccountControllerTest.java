@@ -1,0 +1,64 @@
+package com.tripmate.tripmate_backend.controller;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import com.tripmate.tripmate_backend.config.SecurityConfig;
+import com.tripmate.tripmate_backend.service.AccountDeletionException;
+import com.tripmate.tripmate_backend.service.AccountService;
+
+@WebMvcTest(AccountController.class)
+@Import(SecurityConfig.class)
+class AccountControllerTest {
+
+	@Autowired
+	private MockMvc mockMvc;
+
+	@MockitoBean
+	private AccountService accounts;
+
+	@Test
+	void needsALogin() throws Exception {
+		mockMvc.perform(delete("/account")).andExpect(status().isUnauthorized());
+		verify(accounts, never()).deleteAccount(any());
+	}
+
+	@Test
+	void deletesTheLoggedInUsersAccount() throws Exception {
+		mockMvc.perform(delete("/account").with(jwt().jwt(j -> j.subject("user-1"))))
+				.andExpect(status().isNoContent());
+		verify(accounts).deleteAccount("user-1");
+	}
+
+	@Test
+	void saysNothingWasDeletedWhenSupabaseFails() throws Exception {
+		doThrow(AccountDeletionException.failed("Supabase answered 500", null)).when(accounts).deleteAccount("user-1");
+
+		mockMvc.perform(delete("/account").with(jwt().jwt(j -> j.subject("user-1"))))
+				.andExpect(status().isBadGateway())
+				.andExpect(jsonPath("$.error").value("Could not delete your account right now"))
+				.andExpect(jsonPath("$.details[0]").value("Nothing was deleted. Please try again in a minute."));
+	}
+
+	@Test
+	void saysNotAvailableWhenTheServerHasNoSecretKey() throws Exception {
+		doThrow(AccountDeletionException.notSetUp()).when(accounts).deleteAccount("user-1");
+
+		mockMvc.perform(delete("/account").with(jwt().jwt(j -> j.subject("user-1"))))
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.error").value("Account deletion isn't available yet"));
+	}
+}

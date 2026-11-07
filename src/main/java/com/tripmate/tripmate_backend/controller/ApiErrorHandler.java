@@ -6,12 +6,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import com.tripmate.tripmate_backend.service.AccountDeletionException;
 import com.tripmate.tripmate_backend.service.InvalidTripException;
 import com.tripmate.tripmate_backend.service.PlanGenerationException;
 
@@ -45,6 +47,18 @@ public class ApiErrorHandler {
 	@ResponseStatus(HttpStatus.BAD_REQUEST)
 	public ApiError handleInvalidTrip(InvalidTripException ex) {
 		return new ApiError("Could not save this trip", List.of(ex.getMessage()));
+	}
+
+	@ExceptionHandler(AccountDeletionException.class)
+	public ResponseEntity<ApiError> handleAccountDeletion(AccountDeletionException ex) {
+		log.warn("Account deletion failed: {}", ex.getMessage(), ex.getCause());
+		if (ex.isNotSetUp()) {
+			return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new ApiError(
+					"Account deletion isn't available yet", List.of("Please try again later")));
+		}
+		return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(new ApiError(
+				"Could not delete your account right now",
+				List.of("Nothing was deleted. Please try again in a minute.")));
 	}
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)

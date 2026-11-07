@@ -18,7 +18,8 @@ React Native (Expo) and calls this API.
   API (New) (real names, opening hours, photos, city locations), MET Norway Locationforecast (weather, ~9 days; Open-Meteo's
   free daily limit is shared per IP and is always used up on Render), open.er-api.com (local money to SGD)
 - Login: Supabase Auth (free tier). The app signs in with Supabase; the backend only checks the login ticket (JWT)
-  with Supabase's public keys (Spring Security resource server) — no Supabase secret on the backend.
+  with Supabase's public keys (Spring Security resource server). The only Supabase secret on the backend is
+  `SUPABASE_SECRET_KEY`, used solely to delete a login when its owner deletes their account.
 - Hosting: Render free web service (Docker, `render.yaml`, Singapore), database = the Supabase project's PostgreSQL
   (session pooler). Free Render sleeps after 15 min idle (first request ~1 min). Owner prefers non-AWS hosts with
   fixed prices or hard caps.
@@ -53,6 +54,10 @@ Saved trips (login required, `Authorization: Bearer <Supabase access token>`): `
 `GET /trips` (list), `GET /trips/{id}` (open), `DELETE /trips/{id}`. Each user only ever sees their own trips
 (owner = the ticket's `sub`); someone else's trip is a 404. Max 100 trips per user. `POST /plan` stays open.
 
+Account deletion (login required; Apple requires it for apps with sign-up): `DELETE /account` deletes the user's
+saved trips and `ai_usage` rows, then their Supabase login (`SupabaseAdminClient`, Auth admin API), all in one
+transaction — if Supabase fails, nothing is deleted (502). No `SUPABASE_SECRET_KEY` = 503. 204 when done.
+
 Code is in `src/main/java/com/tripmate/tripmate_backend/`, split into `controller/`, `model/`,
 `repository/`, `service/` (interfaces) and `service/impl/`. How a plan is made (`PlanServiceImpl`):
 1. AI on: Claude drafts places plus a local price list → `GooglePlaceVerifier` drops unreal or closed
@@ -72,6 +77,7 @@ Each real place also gets one Google photo (`photoUrl`, a temporary link that ne
 - `AI_ENABLED` (default false = free sample plan), `ANTHROPIC_API_KEY`, `GOOGLE_PLACES_API_KEY`
   (empty = places not checked), `AI_PROVIDER` (`anthropic` default, or `bedrock` with `TRIPMATE_AWS_PROFILE`),
   `AI_MODEL` (empty = Claude Opus 5.5), `SUPABASE_URL` (empty = login off, /trips answers 401),
+  `SUPABASE_SECRET_KEY` (sb_secret_..., empty = DELETE /account answers 503),
   `AI_LIMIT_PER_USER` / `AI_LIMIT_PER_APP`, `DB_URL` / `DB_USERNAME` / `DB_PASSWORD`, `PORT`.
 - Online secrets live only in Render's dashboard (`sync: false` in `render.yaml`); `.dockerignore` keeps `.env` out of images.
 - Every real AI plan costs money: keep AI_ENABLED=false unless testing real plans.

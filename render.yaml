@@ -19,6 +19,8 @@ services:
         value: https://cidrtmwlptpjmbyfpxkg.supabase.co
       - key: AI_ENABLED
         value: "true"
+      - key: AI_MODEL         # Sonnet answers faster than the default (Opus); leave empty to go back to Opus
+        value: claude-sonnet-5-5
       - key: AI_LIMIT_PER_USER
         value: "5"
       - key: AI_LIMIT_PER_APP

@@ -31,4 +31,14 @@ public class OpenMeteoClient {
 		return places.stream().filter(p -> country.equalsIgnoreCase(p.country())).findFirst()
 				.or(() -> places.stream().findFirst());
 	}
+
+	/** Places whose name starts with the text typed so far (Open-Meteo matches from the start of the name). */
+	public List<OpenMeteo.Match> search(String text) {
+		OpenMeteo.SearchResponse response = geocoding.get()
+				.uri(u -> u.path("/v1/search").queryParam("name", text).queryParam("count", 20)
+						.queryParam("language", "en").queryParam("format", "json").build())
+				.retrieve()
+				.body(OpenMeteo.SearchResponse.class);
+		return response == null || response.results() == null ? List.of() : response.results();
+	}
 }

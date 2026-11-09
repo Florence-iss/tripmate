@@ -35,20 +35,20 @@ class CorsTest {
 
 	@Test
 	void allowsTheTripMateWebsite() throws Exception {
-		preflight("https://tripmate.expo.app")
+		preflight("https://tripmate-app.expo.app")
 				.andExpect(status().isOk())
-				.andExpect(header().string("Access-Control-Allow-Origin", "https://tripmate.expo.app"));
+				.andExpect(header().string("Access-Control-Allow-Origin", "https://tripmate-app.expo.app"));
 	}
 
 	@Test
 	void allowsPreviewLinksAndLocalDev() throws Exception {
-		preflight("https://tripmate--abc123.expo.app").andExpect(status().isOk());
+		preflight("https://tripmate-app--abc123.expo.app").andExpect(status().isOk());
 		preflight("http://localhost:8081").andExpect(status().isOk());
 	}
 
 	@Test
 	void refusesOtherWebsites() throws Exception {
 		preflight("https://evil.example").andExpect(status().isForbidden());
-		preflight("https://someone-else.expo.app").andExpect(status().isForbidden());
+		preflight("https://tripmate.expo.app").andExpect(status().isForbidden());
 	}
 }

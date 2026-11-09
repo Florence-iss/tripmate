@@ -60,7 +60,7 @@ public class SecurityConfig {
 
 	/**
 	 * Browsers only let the TripMate website call this API if it says so (CORS). Phone apps don't need this.
-	 * Origins can use * patterns, e.g. https://tripmate--*.expo.app for EAS Hosting preview links.
+	 * Origins can use * patterns, e.g. https://tripmate-app--*.expo.app for EAS Hosting preview links.
 	 */
 	@Bean
 	CorsConfigurationSource corsConfigurationSource(@Value("${tripmate.web.allowed-origins}") List<String> allowedOrigins) {

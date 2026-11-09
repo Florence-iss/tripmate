@@ -1,6 +1,7 @@
 package com.tripmate.tripmate_backend.config;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 
 import javax.crypto.spec.SecretKeySpec;
@@ -23,6 +24,9 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
  * Planning (POST /plan) is open to everyone; saved trips (/trips) and the account (/account) need a Supabase
@@ -44,6 +48,7 @@ public class SecurityConfig {
 					+ " expired. Log in again to see your saved trips.\"]}");
 		};
 		http.csrf(csrf -> csrf.disable()) // no cookies, so no cross-site request forgery risk
+				.cors(Customizer.withDefaults()) // lets the web app (another site) call the API; see corsConfigurationSource
 				.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers("/trips", "/trips/**", "/account").authenticated()
@@ -51,6 +56,23 @@ public class SecurityConfig {
 				.oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()).authenticationEntryPoint(loginNeeded))
 				.exceptionHandling(ex -> ex.authenticationEntryPoint(loginNeeded));
 		return http.build();
+	}
+
+	/**
+	 * Browsers only let the TripMate website call this API if it says so (CORS). Phone apps don't need this.
+	 * Origins can use * patterns, e.g. https://tripmate--*.expo.app for EAS Hosting preview links.
+	 */
+	@Bean
+	CorsConfigurationSource corsConfigurationSource(@Value("${tripmate.web.allowed-origins}") List<String> allowedOrigins) {
+		CorsConfiguration cors = new CorsConfiguration();
+		cors.setAllowedOriginPatterns(allowedOrigins.stream().map(String::trim).filter(s -> !s.isEmpty()).toList());
+		cors.setAllowedMethods(List.of("GET", "POST", "DELETE"));
+		cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+		cors.setAllowCredentials(false); // login tickets travel in the Authorization header, not cookies
+		cors.setMaxAge(Duration.ofHours(1));
+		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+		source.registerCorsConfiguration("/**", cors);
+		return source;
 	}
 
 	@Bean

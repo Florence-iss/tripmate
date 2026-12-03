@@ -12,9 +12,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
+import com.tripmate.tripmate_backend.model.AiUsageEntity;
 import com.tripmate.tripmate_backend.repository.AiUsageRepository;
 
 class AiUsageLimiterTest {
@@ -41,6 +43,25 @@ class AiUsageLimiterTest {
 
 		assertThat(limiter.tryUse("user-1")).isEqualTo(AiUsageLimiter.Decision.USER_LIMIT);
 		verify(repo, never()).save(any());
+	}
+
+	@Test
+	void giveBackDeletesTheUsersLatestRecord() {
+		AiUsageEntity latest = new AiUsageEntity("user-1", OffsetDateTime.now(NOW));
+		when(repo.findFirstByUserIdOrderByUsedAtDescIdDesc("user-1")).thenReturn(Optional.of(latest));
+
+		limiter.giveBack("user-1");
+
+		verify(repo).delete(latest);
+	}
+
+	@Test
+	void giveBackWithNothingRecordedDoesNothing() {
+		when(repo.findFirstByUserIdOrderByUsedAtDescIdDesc("user-1")).thenReturn(Optional.empty());
+
+		limiter.giveBack("user-1");
+
+		verify(repo, never()).delete(any());
 	}
 
 	@Test

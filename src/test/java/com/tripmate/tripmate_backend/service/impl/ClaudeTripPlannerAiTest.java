@@ -17,6 +17,7 @@ import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import com.tripmate.tripmate_backend.model.AiPlanDraft;
+import com.tripmate.tripmate_backend.service.AiUnavailableException;
 import com.tripmate.tripmate_backend.service.PlanGenerationException;
 
 /** Uses a fake Anthropic server on localhost; never calls (or pays for) real Claude. */
@@ -80,6 +81,28 @@ class ClaudeTripPlannerAiTest {
 				.contains("\"model\":\"claude-opus-5-5\"")
 				.contains("Plan a 2-day trip to Kyoto, Japan")
 				.contains("\"output_config\"");
+	}
+
+	@Test
+	void wrongApiKeyIsReportedAsNothingCharged() throws IOException {
+		// What Anthropic answered on 2026-12-03 when Render had a bad key
+		byte[] bytes = """
+				{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"""
+				.getBytes(StandardCharsets.UTF_8);
+		server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.createContext("/v1/messages", exchange -> {
+			exchange.getResponseHeaders().add("Content-Type", "application/json");
+			exchange.sendResponseHeaders(401, bytes.length);
+			try (OutputStream out = exchange.getResponseBody()) {
+				out.write(bytes);
+			}
+		});
+		server.start();
+		ClaudeTripPlannerAi planner = new ClaudeTripPlannerAi(AnthropicOkHttpClient.builder().apiKey("bad-key")
+				.maxRetries(0).baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).build(), "claude-opus-5-5");
+
+		assertThatThrownBy(() -> planner.draftPlan(KYOTO_2_DAYS))
+				.isInstanceOf(AiUnavailableException.class).hasMessageContaining("invalid x-api-key");
 	}
 
 	@Test

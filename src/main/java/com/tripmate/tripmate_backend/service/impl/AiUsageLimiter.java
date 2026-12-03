@@ -61,4 +61,13 @@ public class AiUsageLimiter {
 		usage.save(new AiUsageEntity(userId, now));
 		return Decision.ALLOWED;
 	}
+
+	/**
+	 * Undoes the user's latest {@link #tryUse}: for AI plans that failed before Claude did any (paid) work,
+	 * so they don't use up the user's allowance.
+	 */
+	@Transactional
+	public synchronized void giveBack(String userId) {
+		usage.findFirstByUserIdOrderByUsedAtDescIdDesc(userId).ifPresent(usage::delete);
+	}
 }

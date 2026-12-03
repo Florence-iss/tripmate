@@ -11,6 +11,7 @@ import com.anthropic.bedrock.backends.BedrockMantleBackend;
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import com.anthropic.errors.AnthropicException;
+import com.anthropic.errors.AnthropicServiceException;
 import com.anthropic.models.messages.MessageCreateParams;
 import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.StructuredMessage;
@@ -19,6 +20,7 @@ import com.tripmate.tripmate_backend.model.AiPlanDraft;
 import com.tripmate.tripmate_backend.model.PlanRequest;
 import com.tripmate.tripmate_backend.model.TransportMode;
 import com.tripmate.tripmate_backend.model.TravelStyle;
+import com.tripmate.tripmate_backend.service.AiUnavailableException;
 import com.tripmate.tripmate_backend.service.PlanGenerationException;
 import com.tripmate.tripmate_backend.service.TripPlannerAi;
 
@@ -141,7 +143,12 @@ public class ClaudeTripPlannerAi implements TripPlannerAi {
 		try {
 			response = client.messages().create(params);
 		}
+		catch (AnthropicServiceException e) {
+			// Anthropic answered with an error status (401, 429, 5xx …): no plan was written, nothing was charged
+			throw new AiUnavailableException("Claude request failed: " + e.getMessage(), e);
+		}
 		catch (AnthropicException e) {
+			// e.g. a timeout or an unreadable answer: Claude may already have done (paid) work, so it still counts
 			throw new PlanGenerationException("Claude request failed: " + e.getMessage(), e);
 		}
 

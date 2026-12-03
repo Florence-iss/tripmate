@@ -11,6 +11,7 @@ import com.tripmate.tripmate_backend.model.AiPlanDraft;
 import com.tripmate.tripmate_backend.model.PlanRequest;
 import com.tripmate.tripmate_backend.model.TripPlan;
 import com.tripmate.tripmate_backend.model.TripPlan.Stay;
+import com.tripmate.tripmate_backend.service.AiUnavailableException;
 import com.tripmate.tripmate_backend.service.PlaceVerifier;
 import com.tripmate.tripmate_backend.service.PlanGenerationException;
 import com.tripmate.tripmate_backend.service.PlanService;
@@ -59,9 +60,22 @@ public class PlanServiceImpl implements PlanService {
 		Stay stay = locateStay(request);
 		String sampleReason = ai.isEmpty() ? null : aiRefusal(userId);
 		TripPlan plan = ai.isPresent() && sampleReason == null
-				? createAiPlan(ai.get(), request, stay)
+				? createCountedAiPlan(ai.get(), request, stay, userId)
 				: samplePlan.build(request, stay).withNotice(sampleReason);
 		return enricher.enrich(plan);
+	}
+
+	/** An AI plan that was already counted by the limiter; the count is given back if Claude never answered. */
+	private TripPlan createCountedAiPlan(TripPlannerAi planner, PlanRequest request, Stay stay, String userId) {
+		try {
+			return createAiPlan(planner, request, stay);
+		}
+		catch (AiUnavailableException e) {
+			if (limiter != null) {
+				limiter.giveBack(userId);
+			}
+			throw e;
+		}
 	}
 
 	/** Why this request gets the free sample plan instead of AI, or null if AI may be used (and is counted). */
@@ -96,8 +110,16 @@ public class PlanServiceImpl implements PlanService {
 		InvalidPlanException lastProblem = null;
 		for (int attempt = 1; attempt <= MAX_AI_ATTEMPTS; attempt++) {
 			try {
-				AiPlanDraft draft = placeVerifier.verify(request, planner.draftPlan(request));
-				return validator.toTripPlan(request, draft, stay);
+				AiPlanDraft draft = planner.draftPlan(request);
+				AiPlanDraft verified = placeVerifier.verify(request, draft);
+				return validator.toTripPlan(request, verified, stay);
+			}
+			catch (AiUnavailableException e) {
+				if (attempt == 1) {
+					throw e; // Claude never answered: nothing was paid for
+				}
+				// An earlier attempt was answered (and paid for), so this plan still counts
+				throw new PlanGenerationException("Claude request failed on retry: " + e.getMessage(), e);
 			}
 			catch (InvalidPlanException e) {
 				lastProblem = e;

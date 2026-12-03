@@ -16,6 +16,7 @@ import com.tripmate.tripmate_backend.model.AiPlanDraft;
 import com.tripmate.tripmate_backend.model.PlanRequest;
 import com.tripmate.tripmate_backend.model.TripPlan;
 import com.tripmate.tripmate_backend.model.TripPlan.Budget;
+import com.tripmate.tripmate_backend.service.AiUnavailableException;
 import com.tripmate.tripmate_backend.service.PlaceVerifier;
 import com.tripmate.tripmate_backend.service.PlanGenerationException;
 import com.tripmate.tripmate_backend.service.TripPlanEnricher;
@@ -144,6 +145,64 @@ class PlanServiceImplTest {
 
 		assertThat(service.createPlan(KYOTO_2_DAYS, "user-1").notice()).contains("used today's 5 AI plans");
 		assertThat(service.createPlan(KYOTO_2_DAYS, "user-2").notice()).contains("AI plans for today are all used");
+	}
+
+	// --- Failed AI plans and the daily allowance ---
+
+	private static AiUsageLimiter allowingLimiter() {
+		AiUsageLimiter limiter = org.mockito.Mockito.mock(AiUsageLimiter.class);
+		org.mockito.Mockito.when(limiter.tryUse("user-1")).thenReturn(AiUsageLimiter.Decision.ALLOWED);
+		return limiter;
+	}
+
+	private static AiUnavailableException turnedAway() {
+		return new AiUnavailableException("Claude request failed: 401 invalid x-api-key", null);
+	}
+
+	@Test
+	void givesTheAiPlanBackWhenClaudeTurnsTheRequestAway() {
+		AiUsageLimiter limiter = allowingLimiter();
+		TripPlannerAi wrongKey = request -> {
+			throw turnedAway();
+		};
+		PlanServiceImpl service = new PlanServiceImpl(Optional.of(wrongKey), noPlaceCheck, validator, noLiveData,
+				samplePlan, limiter);
+
+		assertThatThrownBy(() -> service.createPlan(KYOTO_2_DAYS, "user-1")).isInstanceOf(AiUnavailableException.class);
+		org.mockito.Mockito.verify(limiter).giveBack("user-1");
+	}
+
+	@Test
+	void keepsCountingWhenClaudeAnsweredButThePlanFailedChecks() {
+		AiUsageLimiter limiter = allowingLimiter();
+		PlanServiceImpl service = new PlanServiceImpl(Optional.of(fakeAi(WRONG_DAY_COUNT, WRONG_DAY_COUNT)),
+				noPlaceCheck, validator, noLiveData, samplePlan, limiter);
+
+		assertThatThrownBy(() -> service.createPlan(KYOTO_2_DAYS, "user-1")).isInstanceOf(PlanGenerationException.class);
+		org.mockito.Mockito.verify(limiter, org.mockito.Mockito.never()).giveBack(org.mockito.ArgumentMatchers.any());
+	}
+
+	@Test
+	void keepsCountingWhenTheRetryIsTurnedAwayAfterAPaidAnswer() {
+		AiUsageLimiter limiter = allowingLimiter();
+		TripPlannerAi badThenDown = new TripPlannerAi() {
+			private int calls;
+
+			@Override
+			public AiPlanDraft draftPlan(PlanRequest request) {
+				if (calls++ == 0) {
+					return WRONG_DAY_COUNT; // answered (paid), but fails our checks
+				}
+				throw turnedAway();
+			}
+		};
+		PlanServiceImpl service = new PlanServiceImpl(Optional.of(badThenDown), noPlaceCheck, validator, noLiveData,
+				samplePlan, limiter);
+
+		assertThatThrownBy(() -> service.createPlan(KYOTO_2_DAYS, "user-1"))
+				.isInstanceOf(PlanGenerationException.class)
+				.isNotInstanceOf(AiUnavailableException.class);
+		org.mockito.Mockito.verify(limiter, org.mockito.Mockito.never()).giveBack(org.mockito.ArgumentMatchers.any());
 	}
 
 	@Test

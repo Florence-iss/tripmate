@@ -25,8 +25,8 @@ services:
         value: claude-sonnet-5-5
       - key: AI_LIMIT_PER_USER
         value: "5"
-      - key: AI_LIMIT_PER_APP
-        value: "30"
+      - key: AI_LIMIT_PER_APP  # 15 while friends test (worst case about US$1.50 a day on Sonnet); raise when needed
+        value: "15"
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: GOOGLE_PLACES_API_KEY

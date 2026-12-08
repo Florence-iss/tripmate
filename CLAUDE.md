@@ -47,7 +47,7 @@ Trips must start today or later (today in UTC−12, so every time zone works), c
 characters each (they go into the Claude prompt), and tests use dates counted from today.
 Bad requests get a 400, and a failed AI plan gets a 502, both with a short `{error, details}` body.
 Real AI plans need a login (send the Supabase ticket with `POST /plan`) and are capped by `AiUsageLimiter`
-(default 5 per user and 30 per app per rolling 24 h, kept in the `ai_usage` table); otherwise the sample plan comes
+(default 5 per user and 30 per app per rolling 24 h, 15 per app on Render; kept in the `ai_usage` table); otherwise the sample plan comes
 back with `notice` saying why. A plan is counted before Claude is asked; if Claude turns the request away with an
 error status (bad key, 429, 5xx: `AiUnavailableException`, nothing charged) the count is given back. Failures after
 Claude answered (checks failed, cut off, timeout, Google down) still count, so the cap keeps protecting the credit. `GET /health` is for the host's health check.
@@ -78,8 +78,11 @@ Code is in `src/main/java/com/tripmate/tripmate_backend/`, split into `controlle
    estimates (no free real price source), but all maths is done in the backend.
 3. `LiveDataEnricher` adds the real forecast and exchange rate.
 
-Each real place also gets one Google photo (`photoUrl`, a temporary link that never contains our key) and
-`photoCredit`, which the app must show with the photo (Google's terms).
+Each real place with a photo gets `photoPlaceId` and `photoCredit` (which the app must show with the photo, Google's
+terms). The photo itself costs a Google call, so it is only fetched when the user taps "Show photo":
+`GET /photos/{placeId}` gives a temporary link (never contains our key), only for places in `place_cache`, reuses
+a link for 10 minutes and stops at `PHOTO_LIMIT_PER_DAY` (500) Google photo calls per day.
+Every Claude call logs its tokens and estimated US$ cost ("Claude plan for Kyoto (3 days): … ≈ US$…").
 
 ## Settings and secrets
 - Local secrets go in `.env` (git-ignored, loaded by `application.properties`), never in code.
@@ -87,7 +90,7 @@ Each real place also gets one Google photo (`photoUrl`, a temporary link that ne
   (empty = places not checked), `AI_PROVIDER` (`anthropic` default, or `bedrock` with `TRIPMATE_AWS_PROFILE`),
   `AI_MODEL` (empty = Claude Opus 5.5), `SUPABASE_URL` (empty = login off, /trips answers 401),
   `SUPABASE_SECRET_KEY` (sb_secret_..., empty = DELETE /account answers 503),
-  `AI_LIMIT_PER_USER` / `AI_LIMIT_PER_APP`, `AI_PACKING_LIMIT_PER_USER` / `AI_PACKING_LIMIT_PER_APP`, `DB_URL` / `DB_USERNAME` / `DB_PASSWORD`, `PORT`.
+  `AI_LIMIT_PER_USER` / `AI_LIMIT_PER_APP`, `AI_PACKING_LIMIT_PER_USER` / `AI_PACKING_LIMIT_PER_APP`, `PHOTO_LIMIT_PER_DAY`, `DB_URL` / `DB_USERNAME` / `DB_PASSWORD`, `PORT`.
 - Online secrets live only in Render's dashboard (`sync: false` in `render.yaml`); `.dockerignore` keeps `.env` out of images.
 - Every real AI plan costs money: keep AI_ENABLED=false unless testing real plans.
 - Tests never call real Claude, Google or the weather/rate services; they use fakes.

@@ -36,7 +36,7 @@ public record AiPlanDraft(
 			@JsonPropertyDescription("Limits a visitor must know: closed days, dress code, last entry, bookings") List<String> limits,
 			@JsonIgnore Double latitude,
 			@JsonIgnore Double longitude,
-			@JsonIgnore String photoUrl,
+			@JsonIgnore String photoPlaceId,
 			@JsonIgnore String photoCredit) {
 
 		public Stop(String name, String arriveAt, String openingHours, double entryFeeLocal, List<String> limits) {

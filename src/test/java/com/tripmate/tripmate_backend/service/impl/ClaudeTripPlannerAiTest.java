@@ -136,6 +136,13 @@ class ClaudeTripPlannerAiTest {
 	}
 
 	@Test
+	void costLineUsesAnthropicPrices() {
+		assertThat(ClaudeTripPlannerAi.costText("claude-sonnet-5-5", 1_000, 5_000)).isEqualTo(" ≈ US$0.0520");
+		assertThat(ClaudeTripPlannerAi.costText("anthropic.claude-opus-5-5", 1_000, 5_000)).isEqualTo(" ≈ US$0.1040");
+		assertThat(ClaudeTripPlannerAi.costText("some-new-model", 1_000, 5_000)).isEmpty();
+	}
+
+	@Test
 	void anthropicProviderNeedsApiKey() {
 		assertThatThrownBy(() -> new ClaudeTripPlannerAi("anthropic", "", "", "us-east-1", ""))
 				.isInstanceOf(IllegalStateException.class).hasMessageContaining("ANTHROPIC_API_KEY");

@@ -47,7 +47,8 @@ public record TripPlan(
 
 	/**
 	 * latitude/longitude and the photo come from Google Places; null when unknown (e.g. sample plan).
-	 * photoUrl is a temporary Google image link; photoCredit names the photographer and must be shown with it.
+	 * photoPlaceId is the Google place whose photo GET /photos/{photoPlaceId} gives (null = no photo); photoCredit
+	 * names the photographer and must be shown with the photo.
 	 */
 	public record Stop(
 			int order,
@@ -58,7 +59,7 @@ public record TripPlan(
 			List<String> limits,
 			Double latitude,
 			Double longitude,
-			String photoUrl,
+			String photoPlaceId,
 			String photoCredit) {
 
 		public Stop(int order, String name, LocalTime arriveAt, String openingHours, Money entryFee,

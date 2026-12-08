@@ -4,7 +4,10 @@ import java.time.Month;
 import java.time.format.TextStyle;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
+import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -43,7 +46,15 @@ import software.amazon.awssdk.regions.Region;
 @ConditionalOnProperty(name = "tripmate.ai.enabled", havingValue = "true")
 public class ClaudeTripPlannerAi implements TripPlannerAi, PackingAi {
 
+	private static final Logger log = LoggerFactory.getLogger(ClaudeTripPlannerAi.class);
+
 	static final String DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-5";
+
+	/** US$ per million tokens (input, output) on Anthropic's API, for the cost line in the log. */
+	private static final Map<String, double[]> PRICES = Map.of(
+			"claude-opus-5-5", new double[] { 4.00, 20.00 },
+			"claude-sonnet-5-5", new double[] { 2.00, 10.00 },
+			"claude-haiku-5-5", new double[] { 0.10, 0.50 });
 	static final String DEFAULT_BEDROCK_MODEL = "anthropic.claude-opus-5-5";
 
 	private static final String SYSTEM_PROMPT = """
@@ -173,6 +184,7 @@ public class ClaudeTripPlannerAi implements TripPlannerAi, PackingAi {
 			throw new PlanGenerationException("Claude request failed: " + e.getMessage(), e);
 		}
 
+		logCost("plan for " + request.city() + " (" + days + " days)", response);
 		StopReason stop = response.stopReason().orElse(null);
 		if (StopReason.REFUSAL.equals(stop)) {
 			throw new PlanGenerationException("Claude declined to plan this trip");
@@ -210,6 +222,7 @@ public class ClaudeTripPlannerAi implements TripPlannerAi, PackingAi {
 			throw new PlanGenerationException("Claude request failed: " + e.getMessage(), e);
 		}
 
+		logCost("packing list for " + city.trim(), response);
 		StopReason stop = response.stopReason().orElse(null);
 		if (StopReason.REFUSAL.equals(stop)) {
 			throw new PlanGenerationException("Claude declined to write this packing list");
@@ -222,5 +235,21 @@ public class ClaudeTripPlannerAi implements TripPlannerAi, PackingAi {
 				.map(text -> text.text())
 				.findFirst()
 				.orElseThrow(() -> new PlanGenerationException("Claude returned no packing list"));
+	}
+
+	/** One log line per paid Claude call, e.g. "Claude plan for Kyoto (3 days): 1200 in + 5400 out tokens ≈ US$0.0564". */
+	private void logCost(String what, StructuredMessage<?> response) {
+		long in = response.usage().inputTokens();
+		long out = response.usage().outputTokens();
+		log.info("Claude {}: {} in + {} out tokens{}", what, in, out, costText(model, in, out));
+	}
+
+	/** " ≈ US$0.0564" at Anthropic's prices, or "" for a model not in PRICES. */
+	static String costText(String model, long in, long out) {
+		double[] price = PRICES.get(model.replaceFirst("^(global\\.|us\\.)?anthropic\\.", ""));
+		if (price == null) {
+			return "";
+		}
+		return String.format(Locale.ROOT, " ≈ US$%.4f", (in * price[0] + out * price[1]) / 1_000_000);
 	}
 }

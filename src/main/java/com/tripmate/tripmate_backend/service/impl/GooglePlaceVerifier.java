@@ -84,7 +84,8 @@ public class GooglePlaceVerifier implements PlaceVerifier {
 			String hours = date == null ? null : hoursOn(place, date.getDayOfWeek());
 			kept.add(new AiPlanDraft.Stop(place.getName(), stop.arriveAt(),
 					hours != null ? hours : stop.openingHours(), stop.entryFeeLocal(), stop.limits(),
-					place.getLatitude(), place.getLongitude(), photoUrl(place), place.getPhotoCredit()));
+					place.getLatitude(), place.getLongitude(),
+					place.getPhotoName() == null ? null : place.getGooglePlaceId(), place.getPhotoCredit()));
 		}
 		return new AiPlanDraft.Day(day.dayNumber(), day.date(), day.weatherSummary(), day.minTempC(),
 				day.maxTempC(), kept);
@@ -165,23 +166,6 @@ public class GooglePlaceVerifier implements PlaceVerifier {
 					firstPhoto(p).map(GooglePlaceVerifier::credit).orElse(null), now);
 		}
 		return cache.save(entry);
-	}
-
-	/** Width of the photo the app shows (Google scales it down to this). */
-	static final int PHOTO_WIDTH_PX = 800;
-
-	/** A fresh temporary link for the place's photo, or null if it has none or Google fails (the plan still works). */
-	private String photoUrl(PlaceCacheEntity place) {
-		if (place.getPhotoName() == null) {
-			return null;
-		}
-		try {
-			return google.photoUrl(place.getPhotoName(), PHOTO_WIDTH_PX).orElse(null);
-		}
-		catch (RestClientException e) {
-			log.warn("Photo for '{}' unavailable: {}", place.getName(), e.getMessage());
-			return null;
-		}
 	}
 
 	private static Optional<GooglePlace.Photo> firstPhoto(GooglePlace place) {

@@ -67,8 +67,6 @@ class GooglePlaceVerifierTest {
 
 	@Test
 	void keepsRealOpenPlacesWithGoogleNameAndHours() {
-		when(google.photoUrl("places/id-Kiyomizu-dera/photos/p1", GooglePlaceVerifier.PHOTO_WIDTH_PX))
-				.thenReturn(Optional.of("https://photos.example/kiyomizu.jpg"));
 		google("kiyomizu temple, Kyoto, Japan", place("Kiyomizu-dera", "OPERATIONAL", 0, 1, 2, 3, 4, 5, 6));
 		AiPlanDraft in = draft(List.of(day(1, "2026-11-02", List.of(stop("kiyomizu temple", "08:30", 500)))));
 
@@ -81,7 +79,7 @@ class GooglePlaceVerifierTest {
 		assertThat(kept.arriveAt()).isEqualTo("08:30");
 		assertThat(kept.latitude()).isEqualTo(34.99); // map location from Google, for distances
 		assertThat(kept.longitude()).isEqualTo(135.78);
-		assertThat(kept.photoUrl()).isEqualTo("https://photos.example/kiyomizu.jpg");
+		assertThat(kept.photoPlaceId()).isEqualTo("id-Kiyomizu-dera"); // the photo itself is fetched only on a tap
 		assertThat(kept.photoCredit()).isEqualTo("Jane Doe");
 	}
 
@@ -139,16 +137,15 @@ class GooglePlaceVerifierTest {
 	}
 
 	@Test
-	void photoFailureStillKeepsThePlace() {
+	void plansNeverAskGoogleForPhotoLinks() {
 		google("Gion, Kyoto, Japan", place("Gion", "OPERATIONAL", 0, 1, 2, 3, 4, 5, 6));
-		when(google.photoUrl(anyString(), org.mockito.ArgumentMatchers.anyInt()))
-				.thenThrow(new org.springframework.web.client.ResourceAccessException("timeout"));
 		AiPlanDraft in = draft(List.of(day(1, "2026-11-02", List.of(stop("Gion", "09:00", 0)))));
 
 		AiPlanDraft.Stop kept = verifier.verify(KYOTO_2_DAYS, in).days().get(0).stops().get(0);
 
 		assertThat(kept.name()).isEqualTo("Gion");
-		assertThat(kept.photoUrl()).isNull();
+		assertThat(kept.photoPlaceId()).isEqualTo("id-Gion");
+		verify(google, never()).photoUrl(anyString(), org.mockito.ArgumentMatchers.anyInt());
 	}
 
 	@Test

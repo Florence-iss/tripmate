@@ -76,7 +76,7 @@ public class LiveDataEnricher implements TripPlanEnricher {
 		BigDecimal r = rate.get();
 		List<Day> days = plan.days().stream().map(d -> new Day(d.dayNumber(), d.date(), d.weather(),
 				d.stops().stream().map(s -> new Stop(s.order(), s.name(), s.arriveAt(), s.openingHours(),
-						convert(s.entryFee(), r), s.limits(), s.latitude(), s.longitude(), s.photoUrl(),
+						convert(s.entryFee(), r), s.limits(), s.latitude(), s.longitude(), s.photoPlaceId(),
 						s.photoCredit())).toList(),
 				new Budget(convert(d.budget().entry(), r), convert(d.budget().food(), r),
 						convert(d.budget().transport(), r), convert(d.budget().total(), r),

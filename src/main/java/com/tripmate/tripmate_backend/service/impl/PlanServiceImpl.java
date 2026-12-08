@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.tripmate.tripmate_backend.model.AiPlanDraft;
+import com.tripmate.tripmate_backend.model.AiUsageEntity;
 import com.tripmate.tripmate_backend.model.PlanRequest;
 import com.tripmate.tripmate_backend.model.TripPlan;
 import com.tripmate.tripmate_backend.model.TripPlan.Stay;
@@ -88,7 +89,7 @@ public class PlanServiceImpl implements PlanService {
 		}
 		return switch (limiter.tryUse(userId)) {
 			case ALLOWED -> null;
-			case USER_LIMIT -> "You've used today's " + limiter.perUser()
+			case USER_LIMIT -> "You've used today's " + limiter.perUser(AiUsageEntity.Kind.PLAN)
 					+ " AI plans, so this is a free sample plan. You can make more AI plans tomorrow.";
 			case APP_LIMIT -> "TripMate's AI plans for today are all used, so this is a free sample plan."
 					+ " Please try again tomorrow.";

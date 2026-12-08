@@ -134,7 +134,7 @@ class PlanServiceImplTest {
 	@Test
 	void dailyLimitsGiveSampleWithNotice() {
 		AiUsageLimiter limiter = org.mockito.Mockito.mock(AiUsageLimiter.class);
-		org.mockito.Mockito.when(limiter.perUser()).thenReturn(5);
+		org.mockito.Mockito.when(limiter.perUser(com.tripmate.tripmate_backend.model.AiUsageEntity.Kind.PLAN)).thenReturn(5);
 		org.mockito.Mockito.when(limiter.tryUse("user-1")).thenReturn(AiUsageLimiter.Decision.USER_LIMIT);
 		org.mockito.Mockito.when(limiter.tryUse("user-2")).thenReturn(AiUsageLimiter.Decision.APP_LIMIT);
 		TripPlannerAi neverCalled = request -> {

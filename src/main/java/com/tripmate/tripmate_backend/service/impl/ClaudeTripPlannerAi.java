@@ -1,6 +1,9 @@
 package com.tripmate.tripmate_backend.service.impl;
 
+import java.time.Month;
+import java.time.format.TextStyle;
 import java.time.temporal.ChronoUnit;
+import java.util.Locale;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,11 +19,13 @@ import com.anthropic.models.messages.MessageCreateParams;
 import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.StructuredMessage;
 import com.anthropic.models.messages.StructuredMessageCreateParams;
+import com.tripmate.tripmate_backend.model.AiPackingDraft;
 import com.tripmate.tripmate_backend.model.AiPlanDraft;
 import com.tripmate.tripmate_backend.model.PlanRequest;
 import com.tripmate.tripmate_backend.model.TransportMode;
 import com.tripmate.tripmate_backend.model.TravelStyle;
 import com.tripmate.tripmate_backend.service.AiUnavailableException;
+import com.tripmate.tripmate_backend.service.PackingAi;
 import com.tripmate.tripmate_backend.service.PlanGenerationException;
 import com.tripmate.tripmate_backend.service.TripPlannerAi;
 
@@ -28,14 +33,15 @@ import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 
 /**
- * Claude writes the draft plan as structured output (JSON matching AiPlanDraft).
+ * Claude writes the draft plan (JSON matching AiPlanDraft) and city must-pack lists (AiPackingDraft) as
+ * structured output.
  * Only active when tripmate.ai.enabled=true. tripmate.ai.provider picks the connection:
  * "anthropic" (default) uses Anthropic's API with ANTHROPIC_API_KEY (prepaid credits, hard spending cap);
  * "bedrock" uses Amazon Bedrock with the AWS profile in tripmate.ai.aws-profile, or the normal AWS chain.
  */
 @Service
 @ConditionalOnProperty(name = "tripmate.ai.enabled", havingValue = "true")
-public class ClaudeTripPlannerAi implements TripPlannerAi {
+public class ClaudeTripPlannerAi implements TripPlannerAi, PackingAi {
 
 	static final String DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-5";
 	static final String DEFAULT_BEDROCK_MODEL = "anthropic.claude-opus-5-5";
@@ -57,6 +63,21 @@ public class ClaudeTripPlannerAi implements TripPlannerAi {
 			  each style, one public transport ride, taxi starting fare and price per km, a car with driver
 			  per day, a self-drive car per day, and fuel per km. Do not add up any totals; the backend does that.
 			- Prices are estimates; they are checked against sensible ranges before use.
+			""";
+
+	private static final String PACKING_PROMPT = """
+			You are TripMate's packing helper for travellers who live in Singapore (plugs are type G, 230 V).
+			List the things they must not forget for this city in this month: only things that are specific to
+			the place and season. Passport, phone, charger, power bank, clothes, toiletries, medicines, cash,
+			bank cards and travel insurance are already on their list, so leave those out.
+
+			Think about: the plug adapter needed (say the plug type; leave it out if type G works), dress codes
+			at the main sights (e.g. covered shoulders and knees at temples), the usual weather that month,
+			local customs (e.g. cash-only places, shoes off indoors), the kind of walking and terrain, and
+			health (e.g. insect repellent, altitude, strong sun).
+
+			Give 5 to 10 items, most important first. Each item has a short name and one plain sentence on why
+			it's needed here, naming the place or month where it helps.
 			""";
 
 	private final AnthropicClient client;
@@ -164,5 +185,42 @@ public class ClaudeTripPlannerAi implements TripPlannerAi {
 				.map(text -> text.text())
 				.findFirst()
 				.orElseThrow(() -> new PlanGenerationException("Claude returned no plan"));
+	}
+
+	@Override
+	public AiPackingDraft draftPackingList(String city, String country, Month month) {
+		String ask = "City: %s, %s. Travel month: %s.".formatted(city.trim(), country.trim(),
+				month.getDisplayName(TextStyle.FULL, Locale.ENGLISH));
+		StructuredMessageCreateParams<AiPackingDraft> params = MessageCreateParams.builder()
+				.model(model)
+				.maxTokens(8000L)
+				.system(PACKING_PROMPT)
+				.outputConfig(AiPackingDraft.class)
+				.addUserMessage(ask)
+				.build();
+
+		StructuredMessage<AiPackingDraft> response;
+		try {
+			response = client.messages().create(params);
+		}
+		catch (AnthropicServiceException e) {
+			throw new AiUnavailableException("Claude request failed: " + e.getMessage(), e);
+		}
+		catch (AnthropicException e) {
+			throw new PlanGenerationException("Claude request failed: " + e.getMessage(), e);
+		}
+
+		StopReason stop = response.stopReason().orElse(null);
+		if (StopReason.REFUSAL.equals(stop)) {
+			throw new PlanGenerationException("Claude declined to write this packing list");
+		}
+		if (StopReason.MAX_TOKENS.equals(stop)) {
+			throw new PlanGenerationException("The packing list got cut off");
+		}
+		return response.content().stream()
+				.flatMap(block -> block.text().stream())
+				.map(text -> text.text())
+				.findFirst()
+				.orElseThrow(() -> new PlanGenerationException("Claude returned no packing list"));
 	}
 }

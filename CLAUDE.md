@@ -52,6 +52,13 @@ back with `notice` saying why. A plan is counted before Claude is asked; if Clau
 error status (bad key, 429, 5xx: `AiUnavailableException`, nothing charged) the count is given back. Failures after
 Claude answered (checks failed, cut off, timeout, Google down) still count, so the cap keeps protecting the credit. `GET /health` is for the host's health check.
 
+Packing list: `POST /packing` with `{country, city, startDate, endDate}` (same checks as `/plan`) returns
+`mustPack` (Claude, once per city + month, saved in `packing_list_cache` and shared by everyone, so repeats are
+free), `weather` (rules on the real forecast) and `essentials` (fixed), plus `mustPackNote` / `weatherNote` when a
+group is empty. A new city list needs a login and a city `CityLocator` can find, and is capped separately from
+plans (`ai_usage.kind` = PACKING; `AI_PACKING_LIMIT_PER_USER` 10 / `AI_PACKING_LIMIT_PER_APP` 60 per 24 h).
+Ticks are kept on the user's device, not in the backend.
+
 Saved trips (login required, `Authorization: Bearer <Supabase access token>`): `POST /trips` (save a plan),
 `GET /trips` (list), `GET /trips/{id}` (open), `DELETE /trips/{id}`. Each user only ever sees their own trips
 (owner = the ticket's `sub`); someone else's trip is a 404. Max 100 trips per user. `POST /plan` stays open.
@@ -80,7 +87,7 @@ Each real place also gets one Google photo (`photoUrl`, a temporary link that ne
   (empty = places not checked), `AI_PROVIDER` (`anthropic` default, or `bedrock` with `TRIPMATE_AWS_PROFILE`),
   `AI_MODEL` (empty = Claude Opus 5.5), `SUPABASE_URL` (empty = login off, /trips answers 401),
   `SUPABASE_SECRET_KEY` (sb_secret_..., empty = DELETE /account answers 503),
-  `AI_LIMIT_PER_USER` / `AI_LIMIT_PER_APP`, `DB_URL` / `DB_USERNAME` / `DB_PASSWORD`, `PORT`.
+  `AI_LIMIT_PER_USER` / `AI_LIMIT_PER_APP`, `AI_PACKING_LIMIT_PER_USER` / `AI_PACKING_LIMIT_PER_APP`, `DB_URL` / `DB_USERNAME` / `DB_PASSWORD`, `PORT`.
 - Online secrets live only in Render's dashboard (`sync: false` in `render.yaml`); `.dockerignore` keeps `.env` out of images.
 - Every real AI plan costs money: keep AI_ENABLED=false unless testing real plans.
 - Tests never call real Claude, Google or the weather/rate services; they use fakes.

@@ -6,15 +6,16 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.tripmate.tripmate_backend.model.AiUsageEntity;
+import com.tripmate.tripmate_backend.model.AiUsageEntity.Kind;
 
 public interface AiUsageRepository extends JpaRepository<AiUsageEntity, Long> {
 
-	long countByUsedAtAfter(OffsetDateTime since);
+	long countByKindAndUsedAtAfter(Kind kind, OffsetDateTime since);
 
-	long countByUserIdAndUsedAtAfter(String userId, OffsetDateTime since);
+	long countByKindAndUserIdAndUsedAtAfter(Kind kind, String userId, OffsetDateTime since);
 
-	/** The user's most recent AI plan record, if any. */
-	Optional<AiUsageEntity> findFirstByUserIdOrderByUsedAtDescIdDesc(String userId);
+	/** The user's most recent record of this kind, if any. */
+	Optional<AiUsageEntity> findFirstByKindAndUserIdOrderByUsedAtDescIdDesc(Kind kind, String userId);
 
 	/** Deletes all of this user's AI usage records; returns how many. Call inside a transaction. */
 	long deleteByUserId(String userId);

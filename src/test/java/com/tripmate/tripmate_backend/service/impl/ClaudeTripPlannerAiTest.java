@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
+import com.tripmate.tripmate_backend.model.AiPackingDraft;
 import com.tripmate.tripmate_backend.model.AiPlanDraft;
 import com.tripmate.tripmate_backend.service.AiUnavailableException;
 import com.tripmate.tripmate_backend.service.PlanGenerationException;
@@ -81,6 +82,27 @@ class ClaudeTripPlannerAiTest {
 				.contains("\"model\":\"claude-opus-5-5\"")
 				.contains("Plan a 2-day trip to Kyoto, Japan")
 				.contains("\"output_config\"");
+	}
+
+	@Test
+	void sendsCityAndMonthAndReadsPackingList() throws IOException {
+		String items = """
+				{"items":[{"name":"Plug adapter (type A)","reason":"Japan uses type A plugs."}]}""";
+		AiPackingDraft draft = plannerAgainstFakeApi("end_turn", items)
+				.draftPackingList("Kyoto", "Japan", java.time.Month.JANUARY);
+
+		assertThat(draft.items()).extracting(AiPackingDraft.Item::name).containsExactly("Plug adapter (type A)");
+		assertThat(lastRequest.get())
+				.contains("City: Kyoto, Japan. Travel month: January.")
+				.contains("\"output_config\"");
+	}
+
+	@Test
+	void packingListCutOffIsAnError() throws IOException {
+		ClaudeTripPlannerAi planner = plannerAgainstFakeApi("max_tokens", "{\"items\":[");
+
+		assertThatThrownBy(() -> planner.draftPackingList("Kyoto", "Japan", java.time.Month.JANUARY))
+				.isInstanceOf(PlanGenerationException.class).hasMessageContaining("cut off");
 	}
 
 	@Test

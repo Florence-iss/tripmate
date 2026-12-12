@@ -92,6 +92,11 @@ public class GooglePlaceVerifier implements PlaceVerifier {
 	}
 
 	@Override
+	public boolean canVerify() {
+		return google.isWorking();
+	}
+
+	@Override
 	public Stay locateStay(PlanRequest request) {
 		if (!request.hasStay()) {
 			return null;

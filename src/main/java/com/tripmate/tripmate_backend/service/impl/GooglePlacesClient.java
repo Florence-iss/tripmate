@@ -1,47 +1,88 @@
 package com.tripmate.tripmate_backend.service.impl;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 import com.tripmate.tripmate_backend.model.GooglePlace;
 
-/** Calls Google Places API (New) Text Search. The API key comes from GOOGLE_PLACES_API_KEY. */
+/**
+ * Calls Google Places API (New) Text Search. The API key comes from GOOGLE_PLACES_API_KEY.
+ * Remembers when Google last failed (refused key, outage, timeout), so {@link #isWorking()} can stop paid AI plans
+ * from being made while their places can't be checked.
+ */
 @Component
 public class GooglePlacesClient {
 
 	static final String FIELD_MASK = "places.id,places.displayName,places.formattedAddress,"
 			+ "places.businessStatus,places.regularOpeningHours,places.googleMapsUri,places.location,places.photos";
 
+	/** Asks only for place IDs: Google's free kind of Text Search, used to see if Google works again. */
+	static final String PROBE_FIELD_MASK = "places.id";
+	/** After a failure, wait this long before checking Google again. */
+	static final Duration RECHECK_AFTER = Duration.ofMinutes(5);
+
+	private static final Logger log = LoggerFactory.getLogger(GooglePlacesClient.class);
+
 	private final RestClient restClient;
 	private final String apiKey;
+	private final Clock clock;
+	private volatile Instant lastFailure; // null = the last call worked
 
+	@Autowired
 	public GooglePlacesClient(RestClient.Builder builder,
 			@Value("${tripmate.places.api-key:}") String apiKey,
 			@Value("${tripmate.places.base-url:https://places.googleapis.com}") String baseUrl) {
+		this(builder, apiKey, baseUrl, Clock.systemUTC());
+	}
+
+	GooglePlacesClient(RestClient.Builder builder, String apiKey, String baseUrl, Clock clock) {
 		this.restClient = builder.baseUrl(baseUrl).build();
 		this.apiKey = apiKey;
+		this.clock = clock;
 	}
 
 	public boolean isConfigured() {
 		return apiKey != null && !apiKey.isBlank();
 	}
 
+	/**
+	 * False if Google failed recently. Within RECHECK_AFTER of a failure this answers straight away; after that it
+	 * tries one free IDs-only search to see if Google works again. True if no key is set (places aren't checked).
+	 */
+	public boolean isWorking() {
+		Instant failed = lastFailure;
+		if (!isConfigured() || failed == null) {
+			return true;
+		}
+		if (clock.instant().isBefore(failed.plus(RECHECK_AFTER))) {
+			return false;
+		}
+		try {
+			search("Singapore", PROBE_FIELD_MASK);
+			log.info("Google Places works again");
+			return true;
+		}
+		catch (RestClientException e) {
+			return false; // search() already noted the failure
+		}
+	}
+
 	/** Best match for a text like "Kiyomizu-dera, Kyoto, Japan", or empty if Google finds nothing. */
 	public Optional<GooglePlace> searchText(String query) {
-		GooglePlace.SearchResponse response = restClient.post()
-				.uri("/v1/places:searchText")
-				.header("X-Goog-Api-Key", apiKey)
-				.header("X-Goog-FieldMask", FIELD_MASK)
-				.contentType(MediaType.APPLICATION_JSON)
-				.body(Map.of("textQuery", query, "languageCode", "en", "pageSize", 1))
-				.retrieve()
-				.body(GooglePlace.SearchResponse.class);
+		GooglePlace.SearchResponse response = search(query, FIELD_MASK);
 		List<GooglePlace> places = response == null || response.places() == null ? List.of() : response.places();
 		return places.stream().findFirst();
 	}
@@ -51,14 +92,41 @@ public class GooglePlacesClient {
 	 * returns the link instead of the image, and the link works without our API key (safe to send to the app).
 	 */
 	public Optional<String> photoUrl(String photoName, int maxWidthPx) {
-		GooglePlace.PhotoMedia media = restClient.get()
+		GooglePlace.PhotoMedia media = noting(() -> restClient.get()
 				.uri(u -> u.path("/v1/" + photoName + "/media")
 						.queryParam("maxWidthPx", maxWidthPx)
 						.queryParam("skipHttpRedirect", true)
 						.build())
 				.header("X-Goog-Api-Key", apiKey)
 				.retrieve()
-				.body(GooglePlace.PhotoMedia.class);
+				.body(GooglePlace.PhotoMedia.class));
 		return Optional.ofNullable(media).map(GooglePlace.PhotoMedia::photoUri).filter(uri -> !uri.isBlank());
+	}
+
+	private GooglePlace.SearchResponse search(String query, String fieldMask) {
+		return noting(() -> restClient.post()
+				.uri("/v1/places:searchText")
+				.header("X-Goog-Api-Key", apiKey)
+				.header("X-Goog-FieldMask", fieldMask)
+				.contentType(MediaType.APPLICATION_JSON)
+				.body(Map.of("textQuery", query, "languageCode", "en", "pageSize", 1))
+				.retrieve()
+				.body(GooglePlace.SearchResponse.class));
+	}
+
+	/** Runs one Google call and remembers whether it worked. */
+	private <T> T noting(java.util.function.Supplier<T> call) {
+		try {
+			T result = call.get();
+			lastFailure = null;
+			return result;
+		}
+		catch (RestClientException e) {
+			if (lastFailure == null) {
+				log.warn("Google Places failed; AI plans pause until it works again: {}", e.getMessage());
+			}
+			lastFailure = clock.instant();
+			throw e;
+		}
 	}
 }

@@ -132,6 +132,34 @@ class PlanServiceImplTest {
 	}
 
 	@Test
+	void googleRefusingGivesFreeSampleWithoutCountingOrPayingForAi() {
+		AiUsageLimiter limiter = org.mockito.Mockito.mock(AiUsageLimiter.class);
+		TripPlannerAi neverCalled = request -> {
+			throw new AssertionError("AI must not be paid for while places can't be checked");
+		};
+		PlaceVerifier googleDown = new PlaceVerifier() {
+			@Override
+			public com.tripmate.tripmate_backend.model.AiPlanDraft verify(
+					com.tripmate.tripmate_backend.model.PlanRequest request,
+					com.tripmate.tripmate_backend.model.AiPlanDraft draft) {
+				throw new AssertionError("not reached");
+			}
+
+			@Override
+			public boolean canVerify() {
+				return false;
+			}
+		};
+
+		TripPlan plan = new PlanServiceImpl(Optional.of(neverCalled), googleDown, validator, noLiveData, samplePlan,
+				limiter).createPlan(KYOTO_2_DAYS, "user-1");
+
+		assertThat(plan.notice()).contains("can't check places on Google right now")
+				.contains("didn't use any of your AI plans");
+		org.mockito.Mockito.verifyNoInteractions(limiter);
+	}
+
+	@Test
 	void dailyLimitsGiveSampleWithNotice() {
 		AiUsageLimiter limiter = org.mockito.Mockito.mock(AiUsageLimiter.class);
 		org.mockito.Mockito.when(limiter.perUser(com.tripmate.tripmate_backend.model.AiUsageEntity.Kind.PLAN)).thenReturn(5);

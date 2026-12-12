@@ -5,15 +5,24 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.ExpectedCount.never;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 import com.tripmate.tripmate_backend.model.GooglePlace;
 
@@ -84,5 +93,67 @@ class GooglePlacesClientTest {
 				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 
 		assertThat(client.searchText("Atlantis Museum, Kyoto, Japan")).isEmpty();
+	}
+
+	@Test
+	void afterGoogleRefusesItPausesThenRechecksWithAFreeSearch() {
+		MovableClock clock = new MovableClock(Instant.parse("2026-12-12T03:39:00Z"));
+		RestClient.Builder b = RestClient.builder();
+		MockRestServiceServer google = MockRestServiceServer.bindTo(b).build();
+		GooglePlacesClient c = new GooglePlacesClient(b, "test-key", "https://places.example", clock);
+		assertThat(c.isWorking()).isTrue();
+
+		// What Render logged on 2026-12-12: 403 "The caller does not have permission"
+		google.expect(requestTo("https://places.example/v1/places:searchText"))
+				.andRespond(withStatus(HttpStatus.FORBIDDEN).contentType(MediaType.APPLICATION_JSON).body("""
+						{"error": {"code": 403, "message": "The caller does not have permission",
+						  "status": "PERMISSION_DENIED"}}"""));
+		assertThatThrownBy(() -> c.searchText("Wat Phra Singh, Chiang Mai, Thailand"))
+				.isInstanceOf(RestClientException.class);
+		google.verify();
+
+		clock.now = clock.now.plusSeconds(60);
+		assertThat(c.isWorking()).isFalse(); // answered without calling Google
+
+		clock.now = clock.now.plus(GooglePlacesClient.RECHECK_AFTER);
+		google.reset();
+		google.expect(requestTo("https://places.example/v1/places:searchText"))
+				.andExpect(header("X-Goog-FieldMask", GooglePlacesClient.PROBE_FIELD_MASK))
+				.andRespond(withSuccess("{\"places\": [{\"id\": \"ChIJ\"}]}", MediaType.APPLICATION_JSON));
+		assertThat(c.isWorking()).isTrue();
+		google.verify();
+	}
+
+	@Test
+	void noKeyMeansNothingToPause() {
+		RestClient.Builder b = RestClient.builder();
+		MockRestServiceServer google = MockRestServiceServer.bindTo(b).build();
+		google.expect(never(), requestTo("https://places.example/v1/places:searchText"));
+
+		assertThat(new GooglePlacesClient(b, "", "https://places.example").isWorking()).isTrue();
+		google.verify();
+	}
+
+	private static final class MovableClock extends Clock {
+		Instant now;
+
+		MovableClock(Instant now) {
+			this.now = now;
+		}
+
+		@Override
+		public ZoneId getZone() {
+			return ZoneOffset.UTC;
+		}
+
+		@Override
+		public Clock withZone(ZoneId zone) {
+			return this;
+		}
+
+		@Override
+		public Instant instant() {
+			return now;
+		}
 	}
 }

@@ -50,7 +50,10 @@ Real AI plans need a login (send the Supabase ticket with `POST /plan`) and are 
 (default 5 per user and 30 per app per rolling 24 h, 15 per app on Render; kept in the `ai_usage` table); otherwise the sample plan comes
 back with `notice` saying why. A plan is counted before Claude is asked; if Claude turns the request away with an
 error status (bad key, 429, 5xx: `AiUnavailableException`, nothing charged) the count is given back. Failures after
-Claude answered (checks failed, cut off, timeout, Google down) still count, so the cap keeps protecting the credit. `GET /health` is for the host's health check.
+Claude answered (checks failed, cut off, timeout, Google down) still count, so the cap keeps protecting the credit.
+If Google Places failed recently (refused key, outage), `GooglePlacesClient.isWorking()` says so and real AI plans
+are paused (free sample plan with a notice, not counted) instead of paying Claude for a plan that can't be checked;
+after 5 minutes one free IDs-only search checks whether Google works again. `GET /health` is for the host's health check.
 
 Packing list: `POST /packing` with `{country, city, startDate, endDate}` (same checks as `/plan`) returns
 `mustPack` (Claude, once per city + month, saved in `packing_list_cache` and shared by everyone, so repeats are

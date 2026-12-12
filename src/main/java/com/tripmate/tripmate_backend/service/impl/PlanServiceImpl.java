@@ -84,6 +84,11 @@ public class PlanServiceImpl implements PlanService {
 		if (userId == null) {
 			return "This is a free sample plan with made-up places. Log in to get a real plan made by AI.";
 		}
+		if (!placeVerifier.canVerify()) {
+			// An AI plan would be paid for, then thrown away because its places can't be checked
+			return "We can't check places on Google right now, so this is a free sample plan."
+					+ " Please try again in a few minutes. This didn't use any of your AI plans.";
+		}
 		if (limiter == null) {
 			return null;
 		}

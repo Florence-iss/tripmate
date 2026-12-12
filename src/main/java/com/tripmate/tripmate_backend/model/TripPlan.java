@@ -1,14 +1,22 @@
 package com.tripmate.tripmate_backend.model;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.Function;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * The day-by-day plan returned to the phone app. notice, when set, tells the traveller something about how
  * the plan was made, e.g. that it is a free sample because today's AI plans are used up.
+ * tripCost is worked out from the days whenever the plan is sent, so it is never stored or read back.
  */
+@JsonIgnoreProperties(value = "tripCost", allowGetters = true)
 public record TripPlan(
 		String country,
 		String city,
@@ -35,6 +43,40 @@ public record TripPlan(
 	public TripPlan withNotice(String newNotice) {
 		return new TripPlan(country, city, startDate, endDate, travelers, style, transport, stay, localCurrency,
 				thingsToBring, mustTryFood, carRental, days, newNotice);
+	}
+
+	/**
+	 * The whole trip's rough cost for the group: every day's budget added up, and the total per traveller.
+	 * Null if no day has a budget. sgd parts are null if any day has no SGD amount (rate unavailable).
+	 * Flights, the hotel and shopping are not included.
+	 */
+	@JsonProperty("tripCost")
+	public TripCost tripCost() {
+		List<Budget> budgets = days == null ? List.of()
+				: days.stream().map(Day::budget).filter(Objects::nonNull).toList();
+		if (budgets.isEmpty()) {
+			return null;
+		}
+		Money total = sum(budgets, Budget::total);
+		int people = Math.max(1, travelers);
+		Money perPerson = new Money(
+				total.local().divide(BigDecimal.valueOf(people), total.local().scale(), RoundingMode.HALF_UP),
+				total.sgd() == null ? null
+						: total.sgd().divide(BigDecimal.valueOf(people), 2, RoundingMode.HALF_UP));
+		return new TripCost(sum(budgets, Budget::entry), sum(budgets, Budget::food), sum(budgets, Budget::transport),
+				total, perPerson);
+	}
+
+	private static Money sum(List<Budget> budgets, Function<Budget, Money> part) {
+		List<Money> amounts = budgets.stream().map(part).toList();
+		BigDecimal local = amounts.stream().map(Money::local).reduce(BigDecimal.ZERO, BigDecimal::add);
+		boolean allSgd = amounts.stream().allMatch(m -> m.sgd() != null);
+		BigDecimal sgd = allSgd ? amounts.stream().map(Money::sgd).reduce(BigDecimal.ZERO, BigDecimal::add) : null;
+		return new Money(local, sgd);
+	}
+
+	/** See {@link TripPlan#tripCost()}. */
+	public record TripCost(Money entry, Money food, Money transport, Money total, Money perPerson) {
 	}
 
 	public record Day(

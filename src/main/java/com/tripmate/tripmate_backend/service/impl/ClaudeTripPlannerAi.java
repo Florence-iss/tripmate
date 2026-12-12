@@ -3,6 +3,7 @@ package com.tripmate.tripmate_backend.service.impl;
 import java.time.Month;
 import java.time.format.TextStyle;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -21,7 +22,9 @@ import com.anthropic.errors.AnthropicServiceException;
 import com.anthropic.models.messages.MessageCreateParams;
 import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.StructuredMessage;
+import com.anthropic.models.messages.OutputConfig;
 import com.anthropic.models.messages.StructuredMessageCreateParams;
+import com.anthropic.models.messages.StructuredOutputConfig;
 import com.tripmate.tripmate_backend.model.AiPackingDraft;
 import com.tripmate.tripmate_backend.model.AiPlanDraft;
 import com.tripmate.tripmate_backend.model.PlanRequest;
@@ -93,6 +96,8 @@ public class ClaudeTripPlannerAi implements TripPlannerAi, PackingAi {
 
 	private final AnthropicClient client;
 	private final String model;
+	/** How hard Claude thinks before answering (AI_EFFORT); null = the model's own default. */
+	private final OutputConfig.Effort effort;
 
 	@Autowired
 	public ClaudeTripPlannerAi(
@@ -100,7 +105,9 @@ public class ClaudeTripPlannerAi implements TripPlannerAi, PackingAi {
 			@Value("${tripmate.ai.model:}") String model,
 			@Value("${tripmate.ai.anthropic-api-key:}") String anthropicApiKey,
 			@Value("${tripmate.ai.region:us-east-1}") String region,
-			@Value("${tripmate.ai.aws-profile:}") String awsProfile) {
+			@Value("${tripmate.ai.aws-profile:}") String awsProfile,
+			@Value("${tripmate.ai.effort:}") String effort) {
+		this.effort = parseEffort(effort);
 		switch (provider.trim().toLowerCase()) {
 			case "anthropic" -> {
 				if (anthropicApiKey.isBlank()) {
@@ -143,8 +150,34 @@ public class ClaudeTripPlannerAi implements TripPlannerAi, PackingAi {
 
 	/** For tests: use a ready-made client (e.g. pointed at a fake server). */
 	ClaudeTripPlannerAi(AnthropicClient client, String model) {
+		this(client, model, null);
+	}
+
+	ClaudeTripPlannerAi(AnthropicClient client, String model, String effort) {
 		this.client = client;
 		this.model = model;
+		this.effort = parseEffort(effort);
+	}
+
+	/** "low", "medium", "high", "xhigh" or "max"; blank = leave it to the model. */
+	static OutputConfig.Effort parseEffort(String effort) {
+		if (effort == null || effort.isBlank()) {
+			return null;
+		}
+		String level = effort.trim().toLowerCase(Locale.ROOT);
+		if (!List.of("low", "medium", "high", "xhigh", "max").contains(level)) {
+			throw new IllegalStateException("AI_EFFORT must be low, medium, high, xhigh or max, not '" + effort + "'");
+		}
+		return OutputConfig.Effort.of(level);
+	}
+
+	/** Claude's answer must match this record's JSON shape; also carries the effort setting, if any. */
+	private <T> StructuredOutputConfig<T> output(Class<T> shape) {
+		StructuredOutputConfig.Builder<T> config = StructuredOutputConfig.<T>builder().format(shape);
+		if (effort != null) {
+			config.effort(effort);
+		}
+		return config.build();
 	}
 
 	@Override
@@ -167,7 +200,7 @@ public class ClaudeTripPlannerAi implements TripPlannerAi, PackingAi {
 				.model(model)
 				.maxTokens(16000L)
 				.system(SYSTEM_PROMPT)
-				.outputConfig(AiPlanDraft.class)
+				.outputConfig(output(AiPlanDraft.class))
 				.addUserMessage(ask)
 				.build();
 
@@ -207,7 +240,7 @@ public class ClaudeTripPlannerAi implements TripPlannerAi, PackingAi {
 				.model(model)
 				.maxTokens(8000L)
 				.system(PACKING_PROMPT)
-				.outputConfig(AiPackingDraft.class)
+				.outputConfig(output(AiPackingDraft.class))
 				.addUserMessage(ask)
 				.build();
 

@@ -112,12 +112,20 @@ public class PlanServiceImpl implements PlanService {
 		}
 	}
 
+	private static String seconds(long nanos) {
+		return String.format(java.util.Locale.ROOT, "%.1f", nanos / 1e9);
+	}
+
 	private TripPlan createAiPlan(TripPlannerAi planner, PlanRequest request, Stay stay) {
 		InvalidPlanException lastProblem = null;
 		for (int attempt = 1; attempt <= MAX_AI_ATTEMPTS; attempt++) {
 			try {
+				long start = System.nanoTime();
 				AiPlanDraft draft = planner.draftPlan(request);
+				long drafted = System.nanoTime();
 				AiPlanDraft verified = placeVerifier.verify(request, draft);
+				log.info("AI plan for {} attempt {}: Claude {} s, Google checks {} s", request.city(), attempt,
+						seconds(drafted - start), seconds(System.nanoTime() - drafted));
 				return validator.toTripPlan(request, verified, stay);
 			}
 			catch (AiUnavailableException e) {

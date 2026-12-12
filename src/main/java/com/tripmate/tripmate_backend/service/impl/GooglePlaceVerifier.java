@@ -7,10 +7,20 @@ import java.time.format.DateTimeParseException;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -40,6 +50,9 @@ public class GooglePlaceVerifier implements PlaceVerifier {
 
 	private static final Logger log = LoggerFactory.getLogger(GooglePlaceVerifier.class);
 
+	/** How many Google lookups run at the same time; below the database pool (5) so other visitors still get one. */
+	static final int PARALLEL_LOOKUPS = 4;
+
 	private final GooglePlacesClient google;
 	private final PlaceCacheRepository cache;
 	private final int cacheDays;
@@ -59,33 +72,89 @@ public class GooglePlaceVerifier implements PlaceVerifier {
 		if (!google.isConfigured() || draft == null || draft.days() == null) {
 			return draft;
 		}
+		Map<String, PlaceCacheEntity> places = lookupAll(request, draft);
+		Set<String> used = new HashSet<>(); // Google IDs already in the trip
 		List<AiPlanDraft.Day> days = new ArrayList<>();
 		for (AiPlanDraft.Day day : draft.days()) {
-			days.add(day == null || day.stops() == null ? day : verifyDay(request, day));
+			days.add(day == null || day.stops() == null ? day : verifyDay(day, places, used));
 		}
 		return new AiPlanDraft(draft.localCurrency(), draft.approxRateToSgd(), draft.thingsToBring(),
 				draft.mustTryFood(), draft.prices(), days);
 	}
 
-	private AiPlanDraft.Day verifyDay(PlanRequest request, AiPlanDraft.Day day) {
+	/**
+	 * Looks up every distinct stop name at the same time (a few at once), instead of one after another: each
+	 * Google search takes a moment, and a plan has 10-20 stops. Each name is looked up once, so the same place
+	 * on two days never races to be saved twice.
+	 */
+	private Map<String, PlaceCacheEntity> lookupAll(PlanRequest request, AiPlanDraft draft) {
+		Set<String> names = new LinkedHashSet<>();
+		for (AiPlanDraft.Day day : draft.days()) {
+			if (day != null && day.stops() != null) {
+				day.stops().stream()
+						.filter(stop -> stop != null && stop.name() != null && !stop.name().isBlank())
+						.forEach(stop -> names.add(stop.name()));
+			}
+		}
+		Map<String, PlaceCacheEntity> found = new HashMap<>();
+		if (names.isEmpty()) {
+			return found;
+		}
+		try (ExecutorService pool = Executors.newFixedThreadPool(Math.min(PARALLEL_LOOKUPS, names.size()))) {
+			Map<String, Future<PlaceCacheEntity>> pending = new LinkedHashMap<>();
+			for (String name : names) {
+				pending.put(name, pool.submit(() -> lookup(name, request)));
+			}
+			for (Map.Entry<String, Future<PlaceCacheEntity>> e : pending.entrySet()) {
+				found.put(e.getKey(), e.getValue().get());
+			}
+		}
+		catch (ExecutionException e) {
+			if (e.getCause() instanceof RuntimeException cause) {
+				throw cause;
+			}
+			throw new PlanGenerationException("Google Places lookup failed", e.getCause());
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new PlanGenerationException("Google Places lookup was interrupted", e);
+		}
+		return found;
+	}
+
+	/**
+	 * Keeps the day's real, open places. A place already used earlier in the trip is dropped, even under another
+	 * name (Google gives both the same ID), unless it is the only place left that day.
+	 */
+	private AiPlanDraft.Day verifyDay(AiPlanDraft.Day day, Map<String, PlaceCacheEntity> places, Set<String> used) {
 		LocalDate date = parseDate(day.date());
 		List<AiPlanDraft.Stop> kept = new ArrayList<>();
+		AiPlanDraft.Stop firstRepeat = null;
 		for (AiPlanDraft.Stop stop : day.stops()) {
 			if (stop == null || stop.name() == null || stop.name().isBlank()) {
 				kept.add(stop); // the validator reports these
 				continue;
 			}
-			PlaceCacheEntity place = lookup(stop.name(), request);
+			PlaceCacheEntity place = places.get(stop.name());
 			String dropReason = dropReason(place, date);
 			if (dropReason != null) {
 				log.info("Dropped '{}' on {}: {}", stop.name(), day.date(), dropReason);
 				continue;
 			}
 			String hours = date == null ? null : hoursOn(place, date.getDayOfWeek());
-			kept.add(new AiPlanDraft.Stop(place.getName(), stop.arriveAt(),
+			AiPlanDraft.Stop checked = new AiPlanDraft.Stop(place.getName(), stop.arriveAt(),
 					hours != null ? hours : stop.openingHours(), stop.entryFeeLocal(), stop.limits(),
 					place.getLatitude(), place.getLongitude(),
-					place.getPhotoName() == null ? null : place.getGooglePlaceId(), place.getPhotoCredit()));
+					place.getPhotoName() == null ? null : place.getGooglePlaceId(), place.getPhotoCredit());
+			if (place.getGooglePlaceId() != null && !used.add(place.getGooglePlaceId())) {
+				log.info("Dropped '{}' on {}: already in the plan", stop.name(), day.date());
+				firstRepeat = firstRepeat == null ? checked : firstRepeat;
+				continue;
+			}
+			kept.add(checked);
+		}
+		if (kept.isEmpty() && firstRepeat != null) {
+			kept.add(firstRepeat); // a day needs at least one place
 		}
 		return new AiPlanDraft.Day(day.dayNumber(), day.date(), day.weatherSummary(), day.minTempC(),
 				day.maxTempC(), kept);

@@ -99,6 +99,67 @@ class GooglePlaceVerifierTest {
 	}
 
 	@Test
+	void looksUpPlacesAtTheSameTime() {
+		// Each fake search waits until 3 searches are running at once; one-by-one lookups would never get there
+		java.util.concurrent.CountDownLatch allStarted = new java.util.concurrent.CountDownLatch(3);
+		when(google.searchText(anyString())).thenAnswer(call -> {
+			allStarted.countDown();
+			if (!allStarted.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+				throw new AssertionError("lookups ran one after another");
+			}
+			return Optional.of(place(call.getArgument(0, String.class).split(",")[0], "OPERATIONAL", 0, 1, 2, 3, 4, 5, 6));
+		});
+		AiPlanDraft in = draft(List.of(day(1, "2026-11-02", List.of(
+				stop("Gion", "09:00", 0), stop("Nishiki Market", "11:00", 0), stop("Kinkaku-ji", "14:00", 500)))));
+
+		assertThat(stopNames(verifier.verify(KYOTO_2_DAYS, in), 0))
+				.containsExactly("Gion", "Nishiki Market", "Kinkaku-ji"); // order kept
+	}
+
+	@Test
+	void samePlaceTwiceIsLookedUpOnceAndKeptOnlyWhereItIsTheDaysOnlyPlace() {
+		google("Gion, Kyoto, Japan", place("Gion", "OPERATIONAL", 0, 1, 2, 3, 4, 5, 6));
+		AiPlanDraft in = draft(List.of(day(1, "2026-11-02", List.of(stop("Gion", "09:00", 0))),
+				day(2, "2026-11-03", List.of(stop("Gion", "18:00", 0)))));
+
+		AiPlanDraft out = verifier.verify(KYOTO_2_DAYS, in);
+
+		assertThat(stopNames(out, 0)).containsExactly("Gion");
+		assertThat(stopNames(out, 1)).containsExactly("Gion"); // a day needs at least one place
+		verify(google, org.mockito.Mockito.times(1)).searchText("Gion, Kyoto, Japan");
+		verify(cache, org.mockito.Mockito.times(1)).save(any());
+	}
+
+	@Test
+	void placeAlreadyInTheTripIsDroppedEvenUnderAnotherName() {
+		// From a real low-effort Phuket plan: Promthep Cape on day 1, "Laem Phromthep sunset area" on day 2,
+		// and Naka Market twice on one day. Google gives each pair the same place.
+		GooglePlace cape = place("Promthep Cape", "OPERATIONAL", 0, 1, 2, 3, 4, 5, 6);
+		google("Promthep Cape, Kyoto, Japan", cape);
+		google("Laem Phromthep sunset area, Kyoto, Japan", cape);
+		google("Naka Market, Kyoto, Japan", place("Naka Market", "OPERATIONAL", 0, 1, 2, 3, 4, 5, 6));
+		google("Rawai Beach, Kyoto, Japan", place("Rawai Beach", "OPERATIONAL", 0, 1, 2, 3, 4, 5, 6));
+		AiPlanDraft in = draft(List.of(day(1, "2026-11-02", List.of(stop("Promthep Cape", "17:30", 0))),
+				day(2, "2026-11-03", List.of(stop("Naka Market", "09:00", 0), stop("Rawai Beach", "11:00", 0),
+						stop("Laem Phromthep sunset area", "17:30", 0), stop("Naka Market", "16:00", 0)))));
+
+		AiPlanDraft out = verifier.verify(KYOTO_2_DAYS, in);
+
+		assertThat(stopNames(out, 0)).containsExactly("Promthep Cape");
+		assertThat(stopNames(out, 1)).containsExactly("Naka Market", "Rawai Beach");
+	}
+
+	@Test
+	void googleFailureStillStopsThePlan() {
+		when(google.searchText(anyString())).thenThrow(new org.springframework.web.client.RestClientException("403"));
+		AiPlanDraft in = draft(List.of(day(1, "2026-11-02", List.of(stop("Gion", "09:00", 0), stop("Nishiki", "11:00", 0)))));
+
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> verifier.verify(KYOTO_2_DAYS, in))
+				.isInstanceOf(com.tripmate.tripmate_backend.service.PlanGenerationException.class)
+				.hasMessageContaining("Google Places lookup failed");
+	}
+
+	@Test
 	void usesFreshCacheInsteadOfCallingGoogle() {
 		PlaceCacheEntity cached = new PlaceCacheEntity("gion, kyoto, japan");
 		cached.update(true, "id", "Gion", "Kyoto", "OPERATIONAL", null, null, null, 35.0, 135.77, null, null,

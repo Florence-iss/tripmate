@@ -27,6 +27,8 @@ services:
         value: "5"
       - key: AI_LIMIT_PER_APP  # 15 while friends test (worst case about US$1.50 a day on Sonnet); raise when needed
         value: "15"
+      - key: AI_EFFORT  # low = plans ~2x faster and ~40% cheaper than high (measured 2026-12-12); high = fewer slips
+        value: "low"
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: GOOGLE_PLACES_API_KEY

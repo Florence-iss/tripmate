@@ -72,8 +72,10 @@ transaction — if Supabase fails, nothing is deleted (502). No `SUPABASE_SECRET
 
 Code is in `src/main/java/com/tripmate/tripmate_backend/`, split into `controller/`, `model/`,
 `repository/`, `service/` (interfaces) and `service/impl/`. How a plan is made (`PlanServiceImpl`):
-1. AI on: Claude drafts places plus a local price list → `GooglePlaceVerifier` drops unreal or closed
-   places and adds map locations → `PlanDraftValidator` checks it, including that every price is within a
+1. AI on: Claude drafts places plus a local price list (at `AI_EFFORT` low by default: on 2026-12-12 a 4-day
+   plan took ~16 s and US$0.028 at low vs ~33 s and US$0.047 at high, with a few more slips) →
+   `GooglePlaceVerifier` looks up every place on Google 4 at a time, drops unreal or closed places and places
+   already used earlier in the trip (same Google ID, even under another name), and adds map locations → `PlanDraftValidator` checks it, including that every price is within a
    sensible SGD range (one retry if it fails).
    AI off: `SamplePlanBuilder` makes a placeholder plan in the country's currency.
 2. `DailyCostCalculator` works out each day: entry fees and meals × travellers, transport from real
@@ -87,13 +89,14 @@ terms). The photo itself costs a Google call, so it is only fetched when the use
 a link for 10 minutes and stops at `PHOTO_LIMIT_PER_DAY` (500) Google photo calls per day. Google's photo references
 expire, so each tap first asks Google for the place's current photo (free IDs-only Place Details, field `photos`);
 the stored `photo_name` only marks that a place has a photo. Photo failures never pause AI plans.
-Every Claude call logs its tokens and estimated US$ cost ("Claude plan for Kyoto (3 days): … ≈ US$…").
+Every Claude call logs its tokens and estimated US$ cost ("Claude plan for Kyoto (3 days): … ≈ US$…"), and each
+AI plan logs where its time went ("AI plan for kyoto attempt 1: Claude 16.2 s, Google checks 1.4 s").
 
 ## Settings and secrets
 - Local secrets go in `.env` (git-ignored, loaded by `application.properties`), never in code.
 - `AI_ENABLED` (default false = free sample plan), `ANTHROPIC_API_KEY`, `GOOGLE_PLACES_API_KEY`
   (empty = places not checked), `AI_PROVIDER` (`anthropic` default, or `bedrock` with `TRIPMATE_AWS_PROFILE`),
-  `AI_MODEL` (empty = Claude Opus 5.5), `SUPABASE_URL` (empty = login off, /trips answers 401),
+  `AI_MODEL` (empty = Claude Opus 5.5), `AI_EFFORT` (low default; medium/high/xhigh/max think longer; empty = model's own), `SUPABASE_URL` (empty = login off, /trips answers 401),
   `SUPABASE_SECRET_KEY` (sb_secret_..., empty = DELETE /account answers 503),
   `AI_LIMIT_PER_USER` / `AI_LIMIT_PER_APP`, `AI_PACKING_LIMIT_PER_USER` / `AI_PACKING_LIMIT_PER_APP`, `PHOTO_LIMIT_PER_DAY`, `DB_URL` / `DB_USERNAME` / `DB_PASSWORD`, `PORT`.
 - Online secrets live only in Render's dashboard (`sync: false` in `render.yaml`); `.dockerignore` keeps `.env` out of images.

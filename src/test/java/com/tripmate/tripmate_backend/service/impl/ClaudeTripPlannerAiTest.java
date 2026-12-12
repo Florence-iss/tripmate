@@ -48,6 +48,11 @@ class ClaudeTripPlannerAiTest {
 
 	/** Starts a fake /v1/messages that answers with the given stop reason and text. */
 	private ClaudeTripPlannerAi plannerAgainstFakeApi(String stopReason, String text) throws IOException {
+		return plannerAgainstFakeApi(stopReason, text, null);
+	}
+
+	private ClaudeTripPlannerAi plannerAgainstFakeApi(String stopReason, String text, String effort)
+			throws IOException {
 		String body = """
 				{"id":"msg_test","type":"message","role":"assistant","model":"claude-opus-5-5",
 				 "content":[{"type":"text","text":%s}],"stop_reason":"%s","stop_sequence":null,
@@ -64,7 +69,7 @@ class ClaudeTripPlannerAiTest {
 		});
 		server.start();
 		return new ClaudeTripPlannerAi(AnthropicOkHttpClient.builder().apiKey("test-key").maxRetries(0)
-				.baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).build(), "claude-opus-5-5");
+				.baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).build(), "claude-opus-5-5", effort);
 	}
 
 	private static String jsonString(String s) throws IOException {
@@ -95,6 +100,27 @@ class ClaudeTripPlannerAiTest {
 		assertThat(lastRequest.get())
 				.contains("City: Kyoto, Japan. Travel month: January.")
 				.contains("\"output_config\"");
+	}
+
+	@Test
+	void effortSettingIsSentWithThePlanShape() throws IOException {
+		plannerAgainstFakeApi("end_turn", DRAFT_JSON, "low").draftPlan(KYOTO_2_DAYS);
+
+		assertThat(lastRequest.get()).contains("\"effort\":\"low\"").contains("\"json_schema\"");
+	}
+
+	@Test
+	void blankEffortLeavesItToTheModel() throws IOException {
+		plannerAgainstFakeApi("end_turn", DRAFT_JSON, " ").draftPlan(KYOTO_2_DAYS);
+
+		assertThat(lastRequest.get()).doesNotContain("\"effort\"").contains("\"json_schema\"");
+	}
+
+	@Test
+	void unknownEffortIsRejectedAtStartup() {
+		assertThatThrownBy(() -> ClaudeTripPlannerAi.parseEffort("fast"))
+				.isInstanceOf(IllegalStateException.class).hasMessageContaining("AI_EFFORT");
+		assertThat(ClaudeTripPlannerAi.parseEffort("MEDIUM")).hasToString("medium");
 	}
 
 	@Test
@@ -144,13 +170,13 @@ class ClaudeTripPlannerAiTest {
 
 	@Test
 	void anthropicProviderNeedsApiKey() {
-		assertThatThrownBy(() -> new ClaudeTripPlannerAi("anthropic", "", "", "us-east-1", ""))
+		assertThatThrownBy(() -> new ClaudeTripPlannerAi("anthropic", "", "", "us-east-1", "", ""))
 				.isInstanceOf(IllegalStateException.class).hasMessageContaining("ANTHROPIC_API_KEY");
 	}
 
 	@Test
 	void unknownProviderIsRejected() {
-		assertThatThrownBy(() -> new ClaudeTripPlannerAi("openai", "", "key", "us-east-1", ""))
+		assertThatThrownBy(() -> new ClaudeTripPlannerAi("openai", "", "key", "us-east-1", "", ""))
 				.isInstanceOf(IllegalStateException.class).hasMessageContaining("anthropic' or 'bedrock");
 	}
 }

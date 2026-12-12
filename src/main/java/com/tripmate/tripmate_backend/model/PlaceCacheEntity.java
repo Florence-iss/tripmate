@@ -49,11 +49,11 @@ public class PlaceCacheEntity {
 
 	private Double longitude;
 
-	/** Google photo reference (not the image itself); turned into a link when a plan is made. */
-	@Column(name = "photo_name", length = 500)
+	/** Google photo reference (not the image itself). It expires, so it only marks that the place has a photo. */
+	@Column(name = "photo_name", columnDefinition = "TEXT")
 	private String photoName;
 
-	@Column(name = "photo_credit", length = 300)
+	@Column(name = "photo_credit", columnDefinition = "TEXT")
 	private String photoCredit;
 
 	/** False for entries saved before photos were looked up, so they are refreshed once. */

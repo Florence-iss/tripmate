@@ -16,12 +16,14 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
 
+import com.tripmate.tripmate_backend.model.GooglePlace;
 import com.tripmate.tripmate_backend.model.PlaceCacheEntity;
 import com.tripmate.tripmate_backend.repository.PlaceCacheRepository;
 
 /**
  * Photo links for places, fetched only when someone taps "Show photo" (each Google photo call is paid).
- * Only places we already checked are served, a link is reused for a few minutes, and the whole app has a daily
+ * Only places we already checked are served (Google is asked for the current photo, since its photo references
+ * expire), a link is reused for a few minutes, and the whole app has a daily
  * cap on Google photo calls, so this open endpoint can't be used to run up costs.
  */
 @Component
@@ -78,9 +80,12 @@ public class PlacePhotos {
 		if (!countOne(now)) {
 			return new Result(Status.DAILY_LIMIT, null, null);
 		}
+		Optional<GooglePlace.Photo> photo;
 		Optional<String> url;
 		try {
-			url = google.photoUrl(place.get().getPhotoName(), PHOTO_WIDTH_PX);
+			// Stored photo references expire, so ask Google for the place's current one (free), then its link
+			photo = google.currentPhoto(placeId);
+			url = photo.isEmpty() ? Optional.empty() : google.photoUrl(photo.get().name(), PHOTO_WIDTH_PX);
 		}
 		catch (RestClientException e) {
 			log.warn("Photo for '{}' unavailable: {}", place.get().getName(), e.getMessage());
@@ -89,11 +94,12 @@ public class PlacePhotos {
 		if (url.isEmpty()) {
 			return new Result(Status.NO_PHOTO, null, null);
 		}
+		String credit = GooglePlaceVerifier.credit(photo.get());
 		if (recent.size() > 2000) {
 			recent.clear(); // keep memory small; links are only reused briefly anyway
 		}
-		recent.put(placeId, new Fetched(url.get(), place.get().getPhotoCredit(), now));
-		return new Result(Status.FOUND, url.get(), place.get().getPhotoCredit());
+		recent.put(placeId, new Fetched(url.get(), credit, now));
+		return new Result(Status.FOUND, url.get(), credit);
 	}
 
 	/** Counts one Google photo call for today (UTC); false once today's cap is reached. */

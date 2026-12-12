@@ -84,7 +84,9 @@ Code is in `src/main/java/com/tripmate/tripmate_backend/`, split into `controlle
 Each real place with a photo gets `photoPlaceId` and `photoCredit` (which the app must show with the photo, Google's
 terms). The photo itself costs a Google call, so it is only fetched when the user taps "Show photo":
 `GET /photos/{placeId}` gives a temporary link (never contains our key), only for places in `place_cache`, reuses
-a link for 10 minutes and stops at `PHOTO_LIMIT_PER_DAY` (500) Google photo calls per day.
+a link for 10 minutes and stops at `PHOTO_LIMIT_PER_DAY` (500) Google photo calls per day. Google's photo references
+expire, so each tap first asks Google for the place's current photo (free IDs-only Place Details, field `photos`);
+the stored `photo_name` only marks that a place has a photo. Photo failures never pause AI plans.
 Every Claude call logs its tokens and estimated US$ cost ("Claude plan for Kyoto (3 days): … ≈ US$…").
 
 ## Settings and secrets

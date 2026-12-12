@@ -31,6 +31,8 @@ public class GooglePlacesClient {
 
 	/** Asks only for place IDs: Google's free kind of Text Search, used to see if Google works again. */
 	static final String PROBE_FIELD_MASK = "places.id";
+	/** Place Details asking only for photos (Google's free IDs-only kind). */
+	static final String PHOTOS_FIELD_MASK = "photos";
 	/** After a failure, wait this long before checking Google again. */
 	static final Duration RECHECK_AFTER = Duration.ofMinutes(5);
 
@@ -88,18 +90,35 @@ public class GooglePlacesClient {
 	}
 
 	/**
-	 * A temporary image link for a photo reference, sized to maxWidthPx. Uses skipHttpRedirect so Google
-	 * returns the link instead of the image, and the link works without our API key (safe to send to the app).
+	 * The place's first photo as Google lists it right now. Google's photo references expire and must not be
+	 * stored, so this is asked again each time a photo is shown. Asking only for photos is Google's free kind of
+	 * Place Details. Photo calls don't pause AI plans: a missing photo doesn't mean Google is down.
+	 */
+	public Optional<GooglePlace.Photo> currentPhoto(String placeId) {
+		GooglePlace place = restClient.get()
+				.uri(u -> u.path("/v1/places/{id}").build(placeId))
+				.header("X-Goog-Api-Key", apiKey)
+				.header("X-Goog-FieldMask", PHOTOS_FIELD_MASK)
+				.retrieve()
+				.body(GooglePlace.class);
+		return place == null || place.photos() == null ? Optional.empty()
+				: place.photos().stream().filter(p -> p != null && p.name() != null && !p.name().isBlank()).findFirst();
+	}
+
+	/**
+	 * A temporary image link for a fresh photo reference (from {@link #currentPhoto}), sized to maxWidthPx. Uses
+	 * skipHttpRedirect so Google returns the link instead of the image, and the link works without our API key
+	 * (safe to send to the app).
 	 */
 	public Optional<String> photoUrl(String photoName, int maxWidthPx) {
-		GooglePlace.PhotoMedia media = noting(() -> restClient.get()
+		GooglePlace.PhotoMedia media = restClient.get()
 				.uri(u -> u.path("/v1/" + photoName + "/media")
 						.queryParam("maxWidthPx", maxWidthPx)
 						.queryParam("skipHttpRedirect", true)
 						.build())
 				.header("X-Goog-Api-Key", apiKey)
 				.retrieve()
-				.body(GooglePlace.PhotoMedia.class));
+				.body(GooglePlace.PhotoMedia.class);
 		return Optional.ofNullable(media).map(GooglePlace.PhotoMedia::photoUri).filter(uri -> !uri.isBlank());
 	}
 

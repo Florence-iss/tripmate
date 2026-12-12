@@ -88,6 +88,44 @@ class GooglePlacesClientTest {
 	}
 
 	@Test
+	void currentPhotoAsksOnlyForPhotos() {
+		server.expect(requestTo("https://places.example/v1/places/ChIJB"))
+				.andExpect(method(HttpMethod.GET))
+				.andExpect(header("X-Goog-Api-Key", "test-key"))
+				.andExpect(header("X-Goog-FieldMask", GooglePlacesClient.PHOTOS_FIELD_MASK))
+				.andRespond(withSuccess("""
+						{"photos": [{"name": "places/ChIJB/photos/Fresh1", "widthPx": 4032, "heightPx": 3024,
+						  "authorAttributions": [{"displayName": "Jane Doe", "uri": "https://maps.google.com/x"}]}]}""",
+						MediaType.APPLICATION_JSON));
+
+		Optional<GooglePlace.Photo> photo = client.currentPhoto("ChIJB");
+
+		server.verify();
+		assertThat(photo).map(GooglePlace.Photo::name).contains("places/ChIJB/photos/Fresh1");
+	}
+
+	@Test
+	void placeWithoutPhotosHasNoCurrentPhoto() {
+		server.expect(requestTo("https://places.example/v1/places/ChIJB"))
+				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+		assertThat(client.currentPhoto("ChIJB")).isEmpty();
+	}
+
+	@Test
+	void aRefusedPhotoDoesNotPauseAiPlans() {
+		// What Render logged on 2026-12-12 for an expired photo reference
+		server.expect(requestTo("https://places.example/v1/places/ChIJB/photos/Old1/media?maxWidthPx=800&skipHttpRedirect=true"))
+				.andRespond(withStatus(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_JSON).body("""
+						{"error": {"code": 400, "message": "The photo resource in the request is invalid.",
+						  "status": "INVALID_ARGUMENT"}}"""));
+
+		assertThatThrownBy(() -> client.photoUrl("places/ChIJB/photos/Old1", 800))
+				.isInstanceOf(RestClientException.class);
+		assertThat(client.isWorking()).isTrue();
+	}
+
+	@Test
 	void emptyResponseMeansNotFound() {
 		server.expect(requestTo("https://places.example/v1/places:searchText"))
 				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));

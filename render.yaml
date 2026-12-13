@@ -23,10 +23,10 @@ services:
         value: "true"
       - key: AI_MODEL         # Sonnet answers faster than the default (Opus); leave empty to go back to Opus
         value: claude-sonnet-5-5
-      - key: AI_LIMIT_PER_USER
-        value: "5"
-      - key: AI_LIMIT_PER_APP  # 15 while friends test (worst case about US$1.50 a day on Sonnet); raise when needed
-        value: "15"
+      - key: AI_LIMIT_PER_USER  # 10 so the owner can test freely
+        value: "10"
+      - key: AI_LIMIT_PER_APP  # 30 while friends test (worst case about US$0.90 a day at low effort); raise when needed
+        value: "30"
       - key: AI_EFFORT  # low = plans ~2x faster and ~40% cheaper than high (measured 2026-12-12); high = fewer slips
         value: "low"
       - key: ANTHROPIC_API_KEY

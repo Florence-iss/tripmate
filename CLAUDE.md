@@ -47,7 +47,7 @@ Trips must start today or later (today in UTC−12, so every time zone works), c
 characters each (they go into the Claude prompt), and tests use dates counted from today.
 Bad requests get a 400, and a failed AI plan gets a 502, both with a short `{error, details}` body.
 Real AI plans need a login (send the Supabase ticket with `POST /plan`) and are capped by `AiUsageLimiter`
-(default 5 per user and 30 per app per rolling 24 h, 15 per app on Render; kept in the `ai_usage` table); otherwise the sample plan comes
+(default 5 per user and 30 per app per rolling 24 h, 10 per user and 30 per app on Render; kept in the `ai_usage` table); otherwise the sample plan comes
 back with `notice` saying why. A plan is counted before Claude is asked; if Claude turns the request away with an
 error status (bad key, 429, 5xx: `AiUnavailableException`, nothing charged) the count is given back. Failures after
 Claude answered (checks failed, cut off, timeout, Google down) still count, so the cap keeps protecting the credit.

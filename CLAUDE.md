@@ -62,6 +62,11 @@ group is empty. A new city list needs a login and a city `CityLocator` can find,
 plans (`ai_usage.kind` = PACKING; `AI_PACKING_LIMIT_PER_USER` 10 / `AI_PACKING_LIMIT_PER_APP` 60 per 24 h).
 Ticks are kept on the user's device, not in the backend.
 
+Money converter: `GET /rates` (open, free) returns every currency's rate per 1 SGD with its English name and the
+countries using it (so the app can search "Japan" or "baht"), when the provider updated them, and the attribution
+"Rates by ExchangeRate-API" the app must show. Same cached open.er-api.com rates plans use (one call per 6 h; if a
+refresh fails the last rates are kept); 503 if none could be fetched. The app does the maths.
+
 Saved trips (login required, `Authorization: Bearer <Supabase access token>`): `POST /trips` (save a plan),
 `GET /trips` (list), `GET /trips/{id}` (open), `DELETE /trips/{id}`. Each user only ever sees their own trips
 (owner = the ticket's `sub`); someone else's trip is a 404. Max 100 trips per user. `POST /plan` stays open.

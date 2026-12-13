@@ -261,6 +261,18 @@ public class PackingServiceImpl implements PackingService {
 
 	// ---- Essentials (the same for every trip) ----
 
+	/**
+	 * Flight rules as of 2026: up to 100 Wh needs no airline approval (20,000 mAh is about 74 Wh), cabin bag only,
+	 * and many airlines ban using it on board. Flights inside mainland China also need a 3C safety mark.
+	 */
+	static Item powerBank(String country) {
+		String reason = "Cabin bag only, never checked in. Most airlines don't let you use it on the plane.";
+		if (CountryCurrency.forCountry(country).filter("CNY"::equals).isPresent()) {
+			reason += " Flights inside China: it needs a 3C mark.";
+		}
+		return new Item("Power bank (20,000 mAh or less)", reason);
+	}
+
 	static List<Item> essentials(String country, int days) {
 		String place = country.trim();
 		String cash = CountryCurrency.forCountry(country).map(code -> "Bank card and some cash (" + code + ")")
@@ -268,7 +280,8 @@ public class PackingServiceImpl implements PackingService {
 		return List.of(
 				new Item("Passport", "Valid for at least 6 months after you get home. Check if " + place
 						+ " needs a visa."),
-				new Item("Phone, charger and power bank", "For maps, tickets and photos all day."),
+				new Item("Phone and charger", "For maps, tickets and photos all day."),
+				powerBank(country),
 				new Item(cash, "Small shops and markets often take cash only."),
 				new Item("Travel insurance details", "Keep a copy on your phone."),
 				new Item("Booking confirmations", "Flights, hotel and tickets, saved for offline use."),

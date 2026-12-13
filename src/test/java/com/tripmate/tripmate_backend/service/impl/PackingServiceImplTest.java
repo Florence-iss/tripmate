@@ -152,6 +152,16 @@ class PackingServiceImplTest {
 	}
 
 	@Test
+	void powerBankNoteHasFlightRulesAndChinaNeedsA3cMark() {
+		Item japan = PackingServiceImpl.powerBank("Japan");
+		assertThat(japan.name()).isEqualTo("Power bank (20,000 mAh or less)");
+		assertThat(japan.reason()).contains("Cabin bag only").contains("use it on the plane").doesNotContain("3C");
+
+		assertThat(PackingServiceImpl.powerBank("China").reason()).contains("Flights inside China: it needs a 3C mark.");
+		assertThat(PackingServiceImpl.powerBank("Hong Kong").reason()).doesNotContain("3C");
+	}
+
+	@Test
 	void cleanDropsBlankLongAndRepeatedItems() {
 		AiPackingDraft messy = new AiPackingDraft(List.of(
 				new AiPackingDraft.Item("  Plug adapter  ", " Type A. "),

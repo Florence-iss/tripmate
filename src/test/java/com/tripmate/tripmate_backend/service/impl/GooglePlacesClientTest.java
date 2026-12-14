@@ -163,6 +163,30 @@ class GooglePlacesClientTest {
 	}
 
 	@Test
+	void autocompleteAsksOnlyNearTheCityAndKeepsPlaceHints() {
+		server.expect(requestTo("https://places.example/v1/places:autocomplete"))
+				.andExpect(method(HttpMethod.POST))
+				.andExpect(header("X-Goog-Api-Key", "test-key"))
+				.andExpect(content().json("""
+						{"input": "hilton", "languageCode": "en",
+						 "locationRestriction": {"circle": {"center": {"latitude": 3.14, "longitude": 101.69}, "radius": 50000}}}"""))
+				.andRespond(withSuccess("""
+						{"suggestions": [
+						  {"placePrediction": {"placeId": "ChIJ1", "text": {"text": "Hilton Kuala Lumpur, Jalan Stesen Sentral"},
+						    "structuredFormat": {"mainText": {"text": "Hilton Kuala Lumpur"},
+						                         "secondaryText": {"text": "Jalan Stesen Sentral, Kuala Lumpur"}}}},
+						  {"queryPrediction": {"text": {"text": "hilton hotels"}}}
+						]}""", MediaType.APPLICATION_JSON));
+
+		var found = client.autocomplete("hilton", 3.14, 101.69, 50_000);
+
+		server.verify();
+		assertThat(found).hasSize(1); // the search-term suggestion isn't a place
+		assertThat(found.get(0).structuredFormat().mainText().text()).isEqualTo("Hilton Kuala Lumpur");
+		assertThat(found.get(0).structuredFormat().secondaryText().text()).isEqualTo("Jalan Stesen Sentral, Kuala Lumpur");
+	}
+
+	@Test
 	void noKeyMeansNothingToPause() {
 		RestClient.Builder b = RestClient.builder();
 		MockRestServiceServer google = MockRestServiceServer.bindTo(b).build();

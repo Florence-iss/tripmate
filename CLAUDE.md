@@ -70,6 +70,13 @@ countries using it (so the app can search "Japan" or "baht"), when the provider 
 "Rates by ExchangeRate-API" the app must show. Same cached open.er-api.com rates plans use (one call per 6 h; if a
 refresh fails the last rates are kept); 503 if none could be fetched. The app does the maths.
 
+Hotel/place hints: `GET /places/suggest?q=&city=&country=` (open, no login) lists up to 5 hotels, areas and places
+within 50 km of the trip's city (centre found free with Open-Meteo) whose name matches what's typed (3+ letters), each
+with its address minus the country, for the "Staying at" box. Uses Google Autocomplete (New), which is paid after
+10,000 calls a month, so answers are remembered per city + text and at most `PLACE_SUGGEST_LIMIT_PER_DAY` (300) Google
+calls a day are made, counted in the `google_daily_usage` table (survives restarts; ~9,300 a month at most). Empty list
+when the cap is reached or anything fails. The app credits the list "Google Maps" (Google's terms).
+
 Saved trips (login required, `Authorization: Bearer <Supabase access token>`): `POST /trips` (save a plan),
 `GET /trips` (list), `GET /trips/{id}` (open), `DELETE /trips/{id}`. Each user only ever sees their own trips
 (owner = the ticket's `sub`); someone else's trip is a 404. Max 100 trips per user. `POST /plan` stays open.
@@ -106,7 +113,7 @@ AI plan logs where its time went ("AI plan for kyoto attempt 1: Claude 16.2 s, G
   (empty = places not checked), `AI_PROVIDER` (`anthropic` default, or `bedrock` with `TRIPMATE_AWS_PROFILE`),
   `AI_MODEL` (empty = Claude Opus 5.5), `AI_EFFORT` (low default; medium/high/xhigh/max think longer; empty = model's own), `SUPABASE_URL` (empty = login off, /trips answers 401),
   `SUPABASE_SECRET_KEY` (sb_secret_..., empty = DELETE /account answers 503),
-  `AI_LIMIT_PER_USER` / `AI_LIMIT_PER_APP`, `AI_PACKING_LIMIT_PER_USER` / `AI_PACKING_LIMIT_PER_APP`, `PHOTO_LIMIT_PER_DAY`, `DB_URL` / `DB_USERNAME` / `DB_PASSWORD`, `PORT`.
+  `AI_LIMIT_PER_USER` / `AI_LIMIT_PER_APP`, `AI_PACKING_LIMIT_PER_USER` / `AI_PACKING_LIMIT_PER_APP`, `PHOTO_LIMIT_PER_DAY`, `PLACE_SUGGEST_LIMIT_PER_DAY`, `DB_URL` / `DB_USERNAME` / `DB_PASSWORD`, `PORT`.
 - Online secrets live only in Render's dashboard (`sync: false` in `render.yaml`); `.dockerignore` keeps `.env` out of images.
 - Every real AI plan costs money: keep AI_ENABLED=false unless testing real plans.
 - Tests never call real Claude, Google or the weather/rate services; they use fakes.

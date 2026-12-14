@@ -43,4 +43,22 @@ public record GooglePlace(
 
 	public record SearchResponse(List<GooglePlace> places) {
 	}
+
+	/** Reply from Autocomplete (New): places matching half-typed text. */
+	public record AutocompleteResponse(List<Suggestion> suggestions) {
+	}
+
+	/** placePrediction is null for typed-text predictions (search terms), which TripMate doesn't use. */
+	public record Suggestion(PlacePrediction placePrediction) {
+	}
+
+	/** mainText is the place's name; secondaryText where it is (street, area, city). */
+	public record PlacePrediction(String placeId, Text text, StructuredFormat structuredFormat) {
+	}
+
+	public record StructuredFormat(Text mainText, Text secondaryText) {
+	}
+
+	public record Text(String text) {
+	}
 }

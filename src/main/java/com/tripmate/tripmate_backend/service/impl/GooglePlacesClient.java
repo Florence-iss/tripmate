@@ -19,7 +19,8 @@ import org.springframework.web.client.RestClientException;
 import com.tripmate.tripmate_backend.model.GooglePlace;
 
 /**
- * Calls Google Places API (New) Text Search. The API key comes from GOOGLE_PLACES_API_KEY.
+ * Calls Google Places API (New): Text Search, Place Details (photos) and Autocomplete. The API key comes from
+ * GOOGLE_PLACES_API_KEY.
  * Remembers when Google last failed (refused key, outage, timeout), so {@link #isWorking()} can stop paid AI plans
  * from being made while their places can't be checked.
  */
@@ -120,6 +121,31 @@ public class GooglePlacesClient {
 				.retrieve()
 				.body(GooglePlace.PhotoMedia.class);
 		return Optional.ofNullable(media).map(GooglePlace.PhotoMedia::photoUri).filter(uri -> !uri.isBlank());
+	}
+
+	/**
+	 * Places whose name matches half-typed text, only within radiusMeters of a point (the trip's city), e.g. hotels
+	 * for the "Staying at" box. Each call is a paid Autocomplete request (10,000 free a month), so callers cap and
+	 * remember them. Hint failures don't pause AI plans.
+	 */
+	public List<GooglePlace.PlacePrediction> autocomplete(String input, double latitude, double longitude,
+			int radiusMeters) {
+		Map<String, Object> circle = Map.of("center", Map.of("latitude", latitude, "longitude", longitude),
+				"radius", radiusMeters);
+		GooglePlace.AutocompleteResponse response = restClient.post()
+				.uri("/v1/places:autocomplete")
+				.header("X-Goog-Api-Key", apiKey)
+				.contentType(MediaType.APPLICATION_JSON)
+				.body(Map.of("input", input, "languageCode", "en", "locationRestriction", Map.of("circle", circle)))
+				.retrieve()
+				.body(GooglePlace.AutocompleteResponse.class);
+		if (response == null || response.suggestions() == null) {
+			return List.of();
+		}
+		return response.suggestions().stream()
+				.map(GooglePlace.Suggestion::placePrediction)
+				.filter(p -> p != null)
+				.toList();
 	}
 
 	private GooglePlace.SearchResponse search(String query, String fieldMask) {

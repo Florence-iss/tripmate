@@ -47,6 +47,16 @@ class CorsTest {
 	}
 
 	@Test
+	void allowsSavingChangesToASavedTrip() throws Exception {
+		mockMvc.perform(options("/trips/1")
+				.header("Origin", "https://tripmate-app.expo.app")
+				.header("Access-Control-Request-Method", "PUT")
+				.header("Access-Control-Request-Headers", "authorization,content-type"))
+				.andExpect(status().isOk())
+				.andExpect(header().string("Access-Control-Allow-Methods", org.hamcrest.Matchers.containsString("PUT")));
+	}
+
+	@Test
 	void refusesOtherWebsites() throws Exception {
 		preflight("https://evil.example").andExpect(status().isForbidden());
 		preflight("https://tripmate.expo.app").andExpect(status().isForbidden());

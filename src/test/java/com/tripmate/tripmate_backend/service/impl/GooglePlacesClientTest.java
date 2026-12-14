@@ -34,6 +34,31 @@ class GooglePlacesClientTest {
 	private final GooglePlacesClient client = new GooglePlacesClient(builder, "test-key", "https://places.example");
 
 	@Test
+	void paidCallsAreCountedByKindAndFreeOnesAreNot() {
+		UsageStats stats = org.mockito.Mockito.mock(UsageStats.class);
+		client.setUsageStats(stats);
+		server.expect(requestTo("https://places.example/v1/places:searchText"))
+				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+		server.expect(requestTo("https://places.example/v1/places:autocomplete"))
+				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+		server.expect(requestTo("https://places.example/v1/places:searchText"))
+				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+		server.expect(requestTo("https://places.example/v1/places/abc"))
+				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+		client.searchText("Kiyomizu-dera");
+		client.autocomplete("Hil", 3.1, 101.7, 50_000);
+		client.searchRestaurants("Myanmar food restaurant", 3.1, 101.7, 40_000);
+		client.currentPhoto("abc"); // free IDs-only Place Details: not counted
+
+		org.mockito.Mockito.verify(stats).add(UsageStats.GOOGLE_PLACE_CHECK);
+		org.mockito.Mockito.verify(stats).add(UsageStats.GOOGLE_AUTOCOMPLETE);
+		org.mockito.Mockito.verify(stats).add(UsageStats.GOOGLE_RESTAURANT_SEARCH);
+		org.mockito.Mockito.verifyNoMoreInteractions(stats);
+		server.verify();
+	}
+
+	@Test
 	void sendsTextSearchAndReadsFirstPlace() {
 		server.expect(requestTo("https://places.example/v1/places:searchText"))
 				.andExpect(method(HttpMethod.POST))

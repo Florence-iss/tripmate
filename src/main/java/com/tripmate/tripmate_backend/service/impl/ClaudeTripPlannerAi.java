@@ -98,6 +98,7 @@ public class ClaudeTripPlannerAi implements TripPlannerAi, PackingAi {
 	private final String model;
 	/** How hard Claude thinks before answering (AI_EFFORT); null = the model's own default. */
 	private final OutputConfig.Effort effort;
+	private UsageStats stats; // null = costs only go to the log
 
 	@Autowired
 	public ClaudeTripPlannerAi(
@@ -146,6 +147,12 @@ public class ClaudeTripPlannerAi implements TripPlannerAi, PackingAi {
 			case CAR_WITH_DRIVER -> "car with driver";
 			case SELF_DRIVE -> "self-drive car";
 		};
+	}
+
+	/** Keeps each call's cost for the admin page; missing in some tests. */
+	@Autowired(required = false)
+	void setUsageStats(UsageStats stats) {
+		this.stats = stats;
 	}
 
 	/** For tests: use a ready-made client (e.g. pointed at a fake server). */
@@ -217,7 +224,7 @@ public class ClaudeTripPlannerAi implements TripPlannerAi, PackingAi {
 			throw new PlanGenerationException("Claude request failed: " + e.getMessage(), e);
 		}
 
-		logCost("plan for " + request.city() + " (" + days + " days)", response);
+		logCost("PLAN", "plan for " + request.city() + " (" + days + " days)", response);
 		StopReason stop = response.stopReason().orElse(null);
 		if (StopReason.REFUSAL.equals(stop)) {
 			throw new PlanGenerationException("Claude declined to plan this trip");
@@ -255,7 +262,7 @@ public class ClaudeTripPlannerAi implements TripPlannerAi, PackingAi {
 			throw new PlanGenerationException("Claude request failed: " + e.getMessage(), e);
 		}
 
-		logCost("packing list for " + city.trim(), response);
+		logCost("PACKING", "packing list for " + city.trim(), response);
 		StopReason stop = response.stopReason().orElse(null);
 		if (StopReason.REFUSAL.equals(stop)) {
 			throw new PlanGenerationException("Claude declined to write this packing list");
@@ -270,19 +277,28 @@ public class ClaudeTripPlannerAi implements TripPlannerAi, PackingAi {
 				.orElseThrow(() -> new PlanGenerationException("Claude returned no packing list"));
 	}
 
-	/** One log line per paid Claude call, e.g. "Claude plan for Kyoto (3 days): 1200 in + 5400 out tokens ≈ US$0.0564". */
-	private void logCost(String what, StructuredMessage<?> response) {
+	/**
+	 * One log line per paid Claude call, e.g. "Claude plan for Kyoto (3 days): 1200 in + 5400 out tokens ≈ US$0.0564",
+	 * and the same call kept for the admin page (kind PLAN or PACKING).
+	 */
+	private void logCost(String kind, String what, StructuredMessage<?> response) {
 		long in = response.usage().inputTokens();
 		long out = response.usage().outputTokens();
 		log.info("Claude {}: {} in + {} out tokens{}", what, in, out, costText(model, in, out));
+		if (stats != null) {
+			stats.claudeCall(kind, model, in, out, usd(model, in, out));
+		}
 	}
 
 	/** " ≈ US$0.0564" at Anthropic's prices, or "" for a model not in PRICES. */
 	static String costText(String model, long in, long out) {
+		Double usd = usd(model, in, out);
+		return usd == null ? "" : String.format(Locale.ROOT, " ≈ US$%.4f", usd);
+	}
+
+	/** US$ for these tokens at Anthropic's prices, or null for a model not in PRICES. */
+	static Double usd(String model, long in, long out) {
 		double[] price = PRICES.get(model.replaceFirst("^(global\\.|us\\.)?anthropic\\.", ""));
-		if (price == null) {
-			return "";
-		}
-		return String.format(Locale.ROOT, " ≈ US$%.4f", (in * price[0] + out * price[1]) / 1_000_000);
+		return price == null ? null : (in * price[0] + out * price[1]) / 1_000_000;
 	}
 }

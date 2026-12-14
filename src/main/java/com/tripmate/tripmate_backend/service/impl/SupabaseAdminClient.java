@@ -1,5 +1,9 @@
 package com.tripmate.tripmate_backend.service.impl;
 
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -9,15 +13,28 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tripmate.tripmate_backend.service.AccountDeletionException;
 
 /**
- * Deletes Supabase logins through the Auth admin API. Needs the project's secret key (sb_secret_...),
+ * Deletes and counts Supabase logins through the Auth admin API. Needs the project's secret key (sb_secret_...),
  * which only ever lives on the server (Render's dashboard / .env) and goes only to our Supabase project,
  * in the `apikey` header as Supabase asks.
  */
 @Component
 public class SupabaseAdminClient {
+
+	/** Logins asked for per page, and the most pages read (so at most 10,000 logins are counted). */
+	static final int PAGE_SIZE = 1000;
+	static final int MAX_PAGES = 10;
+
+	/** When a login was made and last used; nothing else (no email) is read. */
+	public record LoginDates(@JsonProperty("created_at") OffsetDateTime createdAt,
+			@JsonProperty("last_sign_in_at") OffsetDateTime lastSignInAt) {
+	}
+
+	record UserPage(List<LoginDates> users) {
+	}
 
 	private final RestClient restClient;
 	private final boolean configured;
@@ -54,6 +71,33 @@ public class SupabaseAdminClient {
 		}
 		catch (RestClientException e) {
 			throw AccountDeletionException.failed("Could not reach Supabase", e);
+		}
+	}
+
+	/** Every login's dates, for the admin page; empty if the secret key isn't set or Supabase can't be asked. */
+	public Optional<List<LoginDates>> listLogins() {
+		if (!configured) {
+			return Optional.empty();
+		}
+		try {
+			List<LoginDates> all = new ArrayList<>();
+			for (int page = 1; page <= MAX_PAGES; page++) {
+				int pageNumber = page;
+				UserPage body = restClient.get()
+						.uri(u -> u.path("/admin/users").queryParam("page", pageNumber)
+								.queryParam("per_page", PAGE_SIZE).build())
+						.retrieve()
+						.body(UserPage.class);
+				List<LoginDates> users = body == null || body.users() == null ? List.of() : body.users();
+				all.addAll(users);
+				if (users.size() < PAGE_SIZE) {
+					break;
+				}
+			}
+			return Optional.of(all);
+		}
+		catch (RestClientException e) {
+			return Optional.empty();
 		}
 	}
 }

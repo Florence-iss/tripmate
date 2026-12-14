@@ -38,6 +38,7 @@ public class PlanServiceImpl implements PlanService {
 	private final TripPlanEnricher enricher;
 	private final SamplePlanBuilder samplePlan;
 	private final AiUsageLimiter limiter; // null = no limits (tests)
+	private UsageStats stats; // null = not counted (tests)
 
 	@Autowired
 	public PlanServiceImpl(Optional<TripPlannerAi> ai, PlaceVerifier placeVerifier, PlanDraftValidator validator,
@@ -60,10 +61,27 @@ public class PlanServiceImpl implements PlanService {
 	public TripPlan createPlan(PlanRequest request, String userId) {
 		Stay stay = locateStay(request);
 		String sampleReason = ai.isEmpty() ? null : aiRefusal(userId);
-		TripPlan plan = ai.isPresent() && sampleReason == null
-				? createCountedAiPlan(ai.get(), request, stay, userId)
-				: samplePlan.build(request, stay).withNotice(sampleReason);
+		TripPlan plan;
+		if (ai.isPresent() && sampleReason == null) {
+			plan = createCountedAiPlan(ai.get(), request, stay, userId);
+		}
+		else {
+			count(UsageStats.PLAN_SAMPLE);
+			plan = samplePlan.build(request, stay).withNotice(sampleReason);
+		}
 		return enricher.enrich(plan);
+	}
+
+	/** Counts sample and failed plans for the admin page; missing in some tests. */
+	@Autowired(required = false)
+	void setUsageStats(UsageStats stats) {
+		this.stats = stats;
+	}
+
+	private void count(String name) {
+		if (stats != null) {
+			stats.add(name);
+		}
 	}
 
 	/** An AI plan that was already counted by the limiter; the count is given back if Claude never answered. */
@@ -72,9 +90,14 @@ public class PlanServiceImpl implements PlanService {
 			return createAiPlan(planner, request, stay);
 		}
 		catch (AiUnavailableException e) {
+			count(UsageStats.PLAN_FAILED);
 			if (limiter != null) {
 				limiter.giveBack(userId);
 			}
+			throw e;
+		}
+		catch (RuntimeException e) {
+			count(UsageStats.PLAN_FAILED);
 			throw e;
 		}
 	}

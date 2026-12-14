@@ -29,8 +29,8 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
- * Planning (POST /plan) is open to everyone; saved trips (/trips) and the account (/account) need a Supabase
- * login ticket (JWT).
+ * Planning (POST /plan) is open to everyone; saved trips (/trips), the account (/account), your own stops
+ * (/plan/stops) and the admin page (/admin, which also checks ADMIN_EMAILS) need a Supabase login ticket (JWT).
  * Tickets are checked with Supabase's public keys, must come from our project (issuer) and be for a
  * signed-in user (audience "authenticated"). No sessions or cookies: every request carries its ticket.
  */
@@ -51,7 +51,8 @@ public class SecurityConfig {
 				.cors(Customizer.withDefaults()) // lets the web app (another site) call the API; see corsConfigurationSource
 				.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.authorizeHttpRequests(auth -> auth
-						.requestMatchers("/trips", "/trips/**", "/account", "/plan/stops", "/plan/stops/**").authenticated()
+						.requestMatchers("/trips", "/trips/**", "/account", "/plan/stops", "/plan/stops/**", "/admin/**")
+								.authenticated()
 						.anyRequest().permitAll())
 				.oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()).authenticationEntryPoint(loginNeeded))
 				.exceptionHandling(ex -> ex.authenticationEntryPoint(loginNeeded));
@@ -66,7 +67,7 @@ public class SecurityConfig {
 	CorsConfigurationSource corsConfigurationSource(@Value("${tripmate.web.allowed-origins}") List<String> allowedOrigins) {
 		CorsConfiguration cors = new CorsConfiguration();
 		cors.setAllowedOriginPatterns(allowedOrigins.stream().map(String::trim).filter(s -> !s.isEmpty()).toList());
-		cors.setAllowedMethods(List.of("GET", "POST", "DELETE"));
+		cors.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE")); // PUT: saving changes to a saved trip
 		cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
 		cors.setAllowCredentials(false); // login tickets travel in the Authorization header, not cookies
 		cors.setMaxAge(Duration.ofHours(1));

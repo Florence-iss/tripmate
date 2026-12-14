@@ -57,7 +57,8 @@ public class AiUsageLimiter {
 		return kind == Kind.PLAN ? perUser : packingPerUser;
 	}
 
-	private int perApp(Kind kind) {
+	/** How many of this kind the whole app may have per 24 hours. */
+	public int perApp(Kind kind) {
 		return kind == Kind.PLAN ? perApp : packingPerApp;
 	}
 

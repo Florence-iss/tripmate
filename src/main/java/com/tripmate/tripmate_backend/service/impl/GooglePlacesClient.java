@@ -47,6 +47,7 @@ public class GooglePlacesClient {
 	private final String apiKey;
 	private final Clock clock;
 	private volatile Instant lastFailure; // null = the last call worked
+	private UsageStats stats; // null = calls aren't counted (tests)
 
 	@Autowired
 	public GooglePlacesClient(RestClient.Builder builder,
@@ -59,6 +60,18 @@ public class GooglePlacesClient {
 		this.restClient = builder.baseUrl(baseUrl).build();
 		this.apiKey = apiKey;
 		this.clock = clock;
+	}
+
+	/** Counts every paid call by kind for the admin page; missing in some tests. */
+	@Autowired(required = false)
+	void setUsageStats(UsageStats stats) {
+		this.stats = stats;
+	}
+
+	private void count(String kind) {
+		if (stats != null) {
+			stats.add(kind);
+		}
 	}
 
 	public boolean isConfigured() {
@@ -89,6 +102,7 @@ public class GooglePlacesClient {
 
 	/** Best match for a text like "Kiyomizu-dera, Kyoto, Japan", or empty if Google finds nothing. */
 	public Optional<GooglePlace> searchText(String query) {
+		count(UsageStats.GOOGLE_PLACE_CHECK); // Text Search Enterprise (opening hours): 1,000 free a month
 		GooglePlace.SearchResponse response = search(query, FIELD_MASK);
 		List<GooglePlace> places = response == null || response.places() == null ? List.of() : response.places();
 		return places.stream().findFirst();
@@ -116,6 +130,7 @@ public class GooglePlacesClient {
 	 * (safe to send to the app).
 	 */
 	public Optional<String> photoUrl(String photoName, int maxWidthPx) {
+		count(UsageStats.GOOGLE_PHOTO); // Place Details Photos: 1,000 free a month
 		GooglePlace.PhotoMedia media = restClient.get()
 				.uri(u -> u.path("/v1/" + photoName + "/media")
 						.queryParam("maxWidthPx", maxWidthPx)
@@ -134,6 +149,7 @@ public class GooglePlacesClient {
 	 */
 	public List<GooglePlace.PlacePrediction> autocomplete(String input, double latitude, double longitude,
 			int radiusMeters) {
+		count(UsageStats.GOOGLE_AUTOCOMPLETE); // Autocomplete Requests: 10,000 free a month
 		Map<String, Object> circle = Map.of("center", Map.of("latitude", latitude, "longitude", longitude),
 				"radius", radiusMeters);
 		GooglePlace.AutocompleteResponse response = restClient.post()
@@ -157,6 +173,7 @@ public class GooglePlacesClient {
 	 * Text Search (1,000 free a month), so callers cap and remember these. Restaurant searches don't pause AI plans.
 	 */
 	public List<GooglePlace> searchRestaurants(String text, double latitude, double longitude, int radiusMeters) {
+		count(UsageStats.GOOGLE_RESTAURANT_SEARCH); // Text Search Enterprise (ratings), shared with place checks
 		Map<String, Object> circle = Map.of("center", Map.of("latitude", latitude, "longitude", longitude),
 				"radius", radiusMeters);
 		GooglePlace.SearchResponse response = restClient.post()

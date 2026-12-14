@@ -234,6 +234,22 @@ class PlanServiceImplTest {
 	}
 
 	@Test
+	void failedAndSamplePlansAreCountedForTheAdminPage() {
+		UsageStats stats = org.mockito.Mockito.mock(UsageStats.class);
+		PlanServiceImpl failing = new PlanServiceImpl(Optional.of(fakeAi(WRONG_DAY_COUNT, WRONG_DAY_COUNT)),
+				noPlaceCheck, validator, noLiveData, samplePlan, allowingLimiter());
+		failing.setUsageStats(stats);
+		PlanServiceImpl sample = new PlanServiceImpl(Optional.empty(), noPlaceCheck, validator, noLiveData, samplePlan);
+		sample.setUsageStats(stats);
+
+		assertThatThrownBy(() -> failing.createPlan(KYOTO_2_DAYS, "user-1")).isInstanceOf(PlanGenerationException.class);
+		sample.createPlan(KYOTO_2_DAYS, null);
+
+		org.mockito.Mockito.verify(stats).add(UsageStats.PLAN_FAILED);
+		org.mockito.Mockito.verify(stats).add(UsageStats.PLAN_SAMPLE);
+	}
+
+	@Test
 	void givesUpAfterTwoBadDrafts() {
 		PlanServiceImpl service = new PlanServiceImpl(
 				Optional.of(fakeAi(WRONG_DAY_COUNT, WRONG_DAY_COUNT, TestDrafts.validKyoto())), noPlaceCheck, validator, noLiveData, samplePlan);

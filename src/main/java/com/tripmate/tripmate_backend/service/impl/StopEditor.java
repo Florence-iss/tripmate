@@ -12,6 +12,7 @@ import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
@@ -57,6 +58,7 @@ public class StopEditor {
 	private final ExchangeRateClient rates;
 	private final DailyCostCalculator costs;
 	private final int perDay;
+	private UsageStats stats; // null = not counted (tests)
 
 	public StopEditor(GooglePlaceVerifier places, GoogleDailyUsage usage, ExchangeRateClient rates,
 			DailyCostCalculator costs, @Value("${tripmate.stops.add-limit-per-day:50}") int perDay) {
@@ -65,6 +67,18 @@ public class StopEditor {
 		this.rates = rates;
 		this.costs = costs;
 		this.perDay = perDay;
+	}
+
+	/** Counts places added and removed for the admin page; missing in some tests. */
+	@Autowired(required = false)
+	void setUsageStats(UsageStats stats) {
+		this.stats = stats;
+	}
+
+	private void count(String name) {
+		if (stats != null) {
+			stats.add(name);
+		}
 	}
 
 	public TripPlan addStop(TripPlan plan, int dayNumber, String typedName) {
@@ -115,6 +129,7 @@ public class StopEditor {
 		if (stops == null) {
 			throw new StopEditException("Day " + dayNumber + " has no free time left for another stop.");
 		}
+		count(UsageStats.STOP_ADDED);
 		return withDay(plan, day, stops);
 	}
 
@@ -129,6 +144,7 @@ public class StopEditor {
 				.orElseThrow(() -> new StopEditException("That stop isn't in day " + dayNumber + "."));
 		List<Stop> stops = new ArrayList<>(day.stops());
 		stops.remove(stop);
+		count(UsageStats.STOP_REMOVED);
 		return withDay(plan, day, stops);
 	}
 

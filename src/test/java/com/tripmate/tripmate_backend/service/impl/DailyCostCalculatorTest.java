@@ -10,6 +10,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import com.tripmate.tripmate_backend.model.PriceList;
 import com.tripmate.tripmate_backend.model.PlanRequest;
 import com.tripmate.tripmate_backend.model.TransportMode;
 import com.tripmate.tripmate_backend.model.TravelStyle;

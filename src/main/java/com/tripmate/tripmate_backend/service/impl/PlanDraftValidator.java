@@ -11,6 +11,7 @@ import java.util.List;
 
 import org.springframework.stereotype.Component;
 
+import com.tripmate.tripmate_backend.model.PriceList;
 import com.tripmate.tripmate_backend.model.AiPlanDraft;
 import com.tripmate.tripmate_backend.model.PlanRequest;
 import com.tripmate.tripmate_backend.model.TripPlan;
@@ -85,7 +86,7 @@ public class PlanDraftValidator {
 				new CarRental("Self-drive", pricing.money(prices.selfDrivePerDay())));
 		return new TripPlan(request.country(), request.city(), request.startDate(), request.endDate(),
 				request.travelersOrDefault(), request.styleOrDefault(), request.transportOrDefault(), stay,
-				currency, thingsToBring, food, cars, days);
+				currency, thingsToBring, food, cars, days).withPrices(prices);
 	}
 
 	private Day checkDay(AiPlanDraft.Day d, int expectedNumber, LocalDate expectedDate, PlanRequest request,

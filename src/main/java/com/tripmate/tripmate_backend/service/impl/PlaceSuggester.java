@@ -41,17 +41,10 @@ public class PlaceSuggester {
 	private static final Logger log = LoggerFactory.getLogger(PlaceSuggester.class);
 
 	private final GooglePlacesClient google;
-	private final OpenMeteoClient openMeteo;
+	private final CityCentres cities;
 	private final GoogleDailyUsage usage;
 	private final int perDay;
 
-	/** City → its centre, or empty if Open-Meteo doesn't know it (also remembered, so it isn't asked again). */
-	private final Map<String, Optional<OpenMeteo.Place>> cities = new LinkedHashMap<>(64, 0.75f, true) {
-		@Override
-		protected boolean removeEldestEntry(Map.Entry<String, Optional<OpenMeteo.Place>> eldest) {
-			return size() > CACHE_SIZE;
-		}
-	};
 
 	/** Most recently used answers, oldest dropped first. */
 	private final Map<String, List<PlaceSuggestion>> cache = new LinkedHashMap<>(256, 0.75f, true) {
@@ -61,10 +54,10 @@ public class PlaceSuggester {
 		}
 	};
 
-	public PlaceSuggester(GooglePlacesClient google, OpenMeteoClient openMeteo, GoogleDailyUsage usage,
+	public PlaceSuggester(GooglePlacesClient google, CityCentres cities, GoogleDailyUsage usage,
 			@Value("${tripmate.places.suggest-limit-per-day:300}") int perDay) {
 		this.google = google;
-		this.openMeteo = openMeteo;
+		this.cities = cities;
 		this.usage = usage;
 		this.perDay = perDay;
 	}
@@ -85,7 +78,7 @@ public class PlaceSuggester {
 				return known;
 			}
 		}
-		Optional<OpenMeteo.Place> centre = centreOf(cityName, countryName);
+		Optional<OpenMeteo.Place> centre = cities.centreOf(cityName, countryName);
 		if (centre.isEmpty()) {
 			return List.of();
 		}
@@ -114,27 +107,6 @@ public class PlaceSuggester {
 		return suggestions;
 	}
 
-	private Optional<OpenMeteo.Place> centreOf(String city, String country) {
-		String key = (city + "|" + country).toLowerCase(Locale.ROOT);
-		synchronized (cities) {
-			Optional<OpenMeteo.Place> known = cities.get(key);
-			if (known != null) {
-				return known;
-			}
-		}
-		try {
-			Optional<OpenMeteo.Place> place = openMeteo.findCity(city, country)
-					.filter(p -> country.equalsIgnoreCase(p.country())); // the wrong country's city would mislead
-			synchronized (cities) {
-				cities.put(key, place);
-			}
-			return place;
-		}
-		catch (RestClientException e) {
-			log.warn("Open-Meteo could not locate {}, {} for place hints: {}", city, country, e.getMessage());
-			return Optional.empty(); // not remembered: try again next time
-		}
-	}
 
 	static PlaceSuggestion toSuggestion(GooglePlace.PlacePrediction p) {
 		String name = p.structuredFormat() != null && p.structuredFormat().mainText() != null

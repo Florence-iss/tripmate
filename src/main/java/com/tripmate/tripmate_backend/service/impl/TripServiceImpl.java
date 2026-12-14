@@ -43,17 +43,10 @@ public class TripServiceImpl implements TripService {
 	@Override
 	@Transactional
 	public SavedTrip.Summary save(String userId, TripPlan plan) {
-		if (plan == null || plan.days() == null || plan.days().isEmpty() || isBlank(plan.city())
-				|| isBlank(plan.country()) || plan.startDate() == null || plan.endDate() == null) {
-			throw new InvalidTripException("A trip needs a country, city, dates and at least one day");
-		}
+		String planJson = checkedJson(plan);
 		if (trips.countByUserId(userId) >= MAX_TRIPS_PER_USER) {
 			throw new InvalidTripException("You can save up to " + MAX_TRIPS_PER_USER
 					+ " trips. Delete an old one first.");
-		}
-		String planJson = json.writeValueAsString(plan);
-		if (planJson.length() > MAX_PLAN_JSON_CHARS) {
-			throw new InvalidTripException("This trip is too large to save");
 		}
 		TripPlanEntity saved = trips.save(new TripPlanEntity(userId, plan.country(), plan.city(), plan.startDate(),
 				plan.endDate(), planJson, OffsetDateTime.now(clock)));
@@ -75,6 +68,30 @@ public class TripServiceImpl implements TripService {
 			TripPlan plan = json.readValue(t.getPlanJson(), TripPlan.class);
 			return new SavedTrip.Full(summary(t, plan.days().size()), plan);
 		});
+	}
+
+	@Override
+	@Transactional
+	public Optional<SavedTrip.Summary> update(String userId, Long tripId, TripPlan plan) {
+		String planJson = checkedJson(plan);
+		return trips.findByIdAndUserId(tripId, userId).map(t -> {
+			t.replacePlan(plan.country(), plan.city(), plan.startDate(), plan.endDate(), planJson);
+			return summary(trips.save(t), plan.days().size());
+		});
+	}
+
+	/** The plan as JSON, after checking it's a whole trip and not too large. */
+	private String checkedJson(TripPlan plan) {
+		if (plan == null || plan.days() == null || plan.days().isEmpty() || isBlank(plan.city())
+				|| isBlank(plan.country()) || plan.startDate() == null || plan.endDate() == null
+				|| plan.city().length() > 100 || plan.country().length() > 100) {
+			throw new InvalidTripException("A trip needs a country, city, dates and at least one day");
+		}
+		String planJson = json.writeValueAsString(plan);
+		if (planJson.length() > MAX_PLAN_JSON_CHARS) {
+			throw new InvalidTripException("This trip is too large to save");
+		}
+		return planJson;
 	}
 
 	@Override

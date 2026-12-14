@@ -1,11 +1,12 @@
-package com.tripmate.tripmate_backend.service.impl;
+package com.tripmate.tripmate_backend.model;
 
 import java.math.BigDecimal;
 
-import com.tripmate.tripmate_backend.model.TravelStyle;
-
-/** Local unit prices (already rounded) that DailyCostCalculator works from. */
-record PriceList(
+/**
+ * Local unit prices (already rounded) that DailyCostCalculator works from. Sent with the plan (and saved with it),
+ * so a day's cost can be worked out again when the traveller adds or removes a stop.
+ */
+public record PriceList(
 		Meals budgetMeals,
 		Meals midrangeMeals,
 		Meals comfortMeals,
@@ -16,14 +17,14 @@ record PriceList(
 		BigDecimal selfDrivePerDay,
 		BigDecimal fuelPerKm) {
 
-	record Meals(BigDecimal breakfast, BigDecimal lunch, BigDecimal dinner) {
+	public record Meals(BigDecimal breakfast, BigDecimal lunch, BigDecimal dinner) {
 
-		BigDecimal perDay() {
+		public BigDecimal perDay() {
 			return breakfast.add(lunch).add(dinner);
 		}
 	}
 
-	Meals meals(TravelStyle style) {
+	public Meals meals(TravelStyle style) {
 		return switch (style) {
 			case BUDGET -> budgetMeals;
 			case MIDRANGE -> midrangeMeals;

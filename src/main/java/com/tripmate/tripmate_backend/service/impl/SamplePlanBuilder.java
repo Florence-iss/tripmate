@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
 
+import com.tripmate.tripmate_backend.model.PriceList;
 import com.tripmate.tripmate_backend.model.PlanRequest;
 import com.tripmate.tripmate_backend.model.TripPlan;
 import com.tripmate.tripmate_backend.model.TripPlan.CarRental;
@@ -86,7 +87,7 @@ public class SamplePlanBuilder {
 						new Food("Grilled skewers", "Best at the evening market")),
 				List.of(new CarRental("With driver", pricing.rounding().money(prices.carWithDriverPerDay())),
 						new CarRental("Self-drive", pricing.rounding().money(prices.selfDrivePerDay()))),
-				days);
+				days).withPrices(prices);
 	}
 
 	private Pricing pricingFor(String country) {

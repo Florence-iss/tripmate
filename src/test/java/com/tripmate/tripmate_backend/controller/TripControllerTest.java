@@ -9,6 +9,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -42,6 +43,25 @@ class TripControllerTest {
 
 	@MockitoBean
 	private TripService trips;
+
+	@Test
+	void updatesOnlyTheUsersOwnTrip() throws Exception {
+		String plan = """
+				{"country": "Japan", "city": "Kyoto", "startDate": "2026-11-01", "endDate": "2026-11-03",
+				 "travelers": 1, "localCurrency": "JPY", "days": []}""";
+		when(trips.update(eq("user-1"), eq(7L), any())).thenReturn(Optional.of(KYOTO));
+		when(trips.update(eq("user-2"), eq(7L), any())).thenReturn(Optional.empty());
+
+		mockMvc.perform(put("/trips/7").with(jwt().jwt(j -> j.subject("user-1")))
+				.contentType(MediaType.APPLICATION_JSON).content(plan))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(7));
+		mockMvc.perform(put("/trips/7").with(jwt().jwt(j -> j.subject("user-2")))
+				.contentType(MediaType.APPLICATION_JSON).content(plan))
+				.andExpect(status().isNotFound());
+		mockMvc.perform(put("/trips/7").contentType(MediaType.APPLICATION_JSON).content(plan))
+				.andExpect(status().isUnauthorized());
+	}
 
 	@Test
 	void savedTripsNeedALogin() throws Exception {

@@ -77,7 +77,7 @@ public class LiveDataEnricher implements TripPlanEnricher {
 		List<Day> days = plan.days().stream().map(d -> new Day(d.dayNumber(), d.date(), d.weather(),
 				d.stops().stream().map(s -> new Stop(s.order(), s.name(), s.arriveAt(), s.openingHours(),
 						convert(s.entryFee(), r), s.limits(), s.latitude(), s.longitude(), s.photoPlaceId(),
-						s.photoCredit())).toList(),
+						s.photoCredit(), s.addedByYou())).toList(),
 				new Budget(convert(d.budget().entry(), r), convert(d.budget().food(), r),
 						convert(d.budget().transport(), r), convert(d.budget().total(), r),
 						d.budget().transportNote())))
@@ -113,7 +113,7 @@ public class LiveDataEnricher implements TripPlanEnricher {
 	private static TripPlan rebuild(TripPlan plan, List<CarRental> cars, List<Day> days) {
 		return new TripPlan(plan.country(), plan.city(), plan.startDate(), plan.endDate(), plan.travelers(),
 				plan.style(), plan.transport(), plan.stay(), plan.localCurrency(), plan.thingsToBring(), plan.mustTryFood(), cars,
-				days, plan.notice());
+				days, plan.notice(), plan.prices());
 	}
 
 	private static Money convert(Money money, BigDecimal rate) {

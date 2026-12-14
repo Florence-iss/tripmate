@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -44,6 +45,13 @@ public class TripController {
 	@GetMapping("/{id}")
 	public ResponseEntity<SavedTrip.Full> get(@AuthenticationPrincipal Jwt user, @PathVariable Long id) {
 		return ResponseEntity.of(trips.get(user.getSubject(), id));
+	}
+
+	/** Replaces a saved trip's plan, e.g. after the traveller added a stop. 404 if it isn't theirs. */
+	@PutMapping("/{id}")
+	public ResponseEntity<SavedTrip.Summary> update(@AuthenticationPrincipal Jwt user, @PathVariable Long id,
+			@RequestBody TripPlan plan) {
+		return ResponseEntity.of(trips.update(user.getSubject(), id, plan));
 	}
 
 	@DeleteMapping("/{id}")

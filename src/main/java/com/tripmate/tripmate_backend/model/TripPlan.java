@@ -15,6 +15,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * The day-by-day plan returned to the phone app. notice, when set, tells the traveller something about how
  * the plan was made, e.g. that it is a free sample because today's AI plans are used up.
  * tripCost is worked out from the days whenever the plan is sent, so it is never stored or read back.
+ * prices are the local unit prices the day budgets were worked out from, kept so a day can be worked out again
+ * when the traveller adds or removes a stop; null in plans made before they were kept.
  */
 @JsonIgnoreProperties(value = "tripCost", allowGetters = true)
 public record TripPlan(
@@ -31,18 +33,29 @@ public record TripPlan(
 		List<Food> mustTryFood,
 		List<CarRental> carRental,
 		List<Day> days,
-		String notice) {
+		String notice,
+		PriceList prices) {
 
 	public TripPlan(String country, String city, LocalDate startDate, LocalDate endDate, int travelers,
 			TravelStyle style, TransportMode transport, Stay stay, String localCurrency, List<String> thingsToBring,
 			List<Food> mustTryFood, List<CarRental> carRental, List<Day> days) {
 		this(country, city, startDate, endDate, travelers, style, transport, stay, localCurrency, thingsToBring,
-				mustTryFood, carRental, days, null);
+				mustTryFood, carRental, days, null, null);
 	}
 
 	public TripPlan withNotice(String newNotice) {
 		return new TripPlan(country, city, startDate, endDate, travelers, style, transport, stay, localCurrency,
-				thingsToBring, mustTryFood, carRental, days, newNotice);
+				thingsToBring, mustTryFood, carRental, days, newNotice, prices);
+	}
+
+	public TripPlan withPrices(PriceList newPrices) {
+		return new TripPlan(country, city, startDate, endDate, travelers, style, transport, stay, localCurrency,
+				thingsToBring, mustTryFood, carRental, days, notice, newPrices);
+	}
+
+	public TripPlan withDays(List<Day> newDays) {
+		return new TripPlan(country, city, startDate, endDate, travelers, style, transport, stay, localCurrency,
+				thingsToBring, mustTryFood, carRental, newDays, notice, prices);
 	}
 
 	/**
@@ -90,7 +103,8 @@ public record TripPlan(
 	/**
 	 * latitude/longitude and the photo come from Google Places; null when unknown (e.g. sample plan).
 	 * photoPlaceId is the Google place whose photo GET /photos/{photoPlaceId} gives (null = no photo); photoCredit
-	 * names the photographer and must be shown with the photo.
+	 * names the photographer and must be shown with the photo. addedByYou marks a stop the traveller added
+	 * themselves: it was checked on Google, but its entry fee isn't known (0, not counted), so the app says so.
 	 */
 	public record Stop(
 			int order,
@@ -102,16 +116,29 @@ public record TripPlan(
 			Double latitude,
 			Double longitude,
 			String photoPlaceId,
-			String photoCredit) {
+			String photoCredit,
+			boolean addedByYou) {
 
 		public Stop(int order, String name, LocalTime arriveAt, String openingHours, Money entryFee,
 				List<String> limits) {
-			this(order, name, arriveAt, openingHours, entryFee, limits, null, null, null, null);
+			this(order, name, arriveAt, openingHours, entryFee, limits, null, null, null, null, false);
 		}
 
 		public Stop(int order, String name, LocalTime arriveAt, String openingHours, Money entryFee,
 				List<String> limits, Double latitude, Double longitude) {
-			this(order, name, arriveAt, openingHours, entryFee, limits, latitude, longitude, null, null);
+			this(order, name, arriveAt, openingHours, entryFee, limits, latitude, longitude, null, null, false);
+		}
+
+		public Stop(int order, String name, LocalTime arriveAt, String openingHours, Money entryFee,
+				List<String> limits, Double latitude, Double longitude, String photoPlaceId, String photoCredit) {
+			this(order, name, arriveAt, openingHours, entryFee, limits, latitude, longitude, photoPlaceId,
+					photoCredit, false);
+		}
+
+		/** The same stop at another place in the day. */
+		public Stop withOrder(int newOrder) {
+			return new Stop(newOrder, name, arriveAt, openingHours, entryFee, limits, latitude, longitude,
+					photoPlaceId, photoCredit, addedByYou);
 		}
 	}
 

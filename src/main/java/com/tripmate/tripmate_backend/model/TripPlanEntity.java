@@ -59,6 +59,16 @@ public class TripPlanEntity {
 		this.planJson = planJson;
 	}
 
+	/** A changed plan for the same trip (the owner and the date it was first saved stay). */
+	public void replacePlan(String newCountry, String newCity, LocalDate newStart, LocalDate newEnd,
+			String newPlanJson) {
+		this.country = newCountry;
+		this.city = newCity;
+		this.startDate = newStart;
+		this.endDate = newEnd;
+		this.planJson = newPlanJson;
+	}
+
 	public Long getId() {
 		return id;
 	}

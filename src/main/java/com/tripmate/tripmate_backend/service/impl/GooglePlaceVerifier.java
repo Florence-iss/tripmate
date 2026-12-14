@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
+import java.util.function.BooleanSupplier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.stream.Collectors;
@@ -203,7 +204,31 @@ public class GooglePlaceVerifier implements PlaceVerifier {
 		return null;
 	}
 
+	/** Thrown when a place isn't cached and today's Google calls for it are used up. */
+	public static class GoogleCapReached extends RuntimeException {
+		GoogleCapReached() {
+			super("Today's Google lookups of this kind are used up");
+		}
+	}
+
+	/**
+	 * One place the traveller typed (e.g. a stop they add), looked up the same way as plan stops and with the same
+	 * cache. mayAskGoogle is asked only when Google really has to be called (a paid lookup); if it says no,
+	 * {@link GoogleCapReached} is thrown. Throws PlanGenerationException if Google fails.
+	 */
+	public PlaceCacheEntity findOne(String name, PlanRequest request, BooleanSupplier mayAskGoogle) {
+		return lookup(name, request, mayAskGoogle);
+	}
+
+	public boolean isConfigured() {
+		return google.isConfigured();
+	}
+
 	private PlaceCacheEntity lookup(String name, PlanRequest request) {
+		return lookup(name, request, () -> true);
+	}
+
+	private PlaceCacheEntity lookup(String name, PlanRequest request, BooleanSupplier mayAskGoogle) {
 		String query = name.trim() + ", " + request.city().trim() + ", " + request.country().trim();
 		String key = query.toLowerCase(Locale.ROOT);
 		Optional<PlaceCacheEntity> cached = cache.findByQueryKey(key);
@@ -215,6 +240,9 @@ public class GooglePlaceVerifier implements PlaceVerifier {
 			return cached.get();
 		}
 
+		if (!mayAskGoogle.getAsBoolean()) {
+			throw new GoogleCapReached();
+		}
 		Optional<GooglePlace> result;
 		try {
 			result = google.searchText(query);

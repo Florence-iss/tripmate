@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import com.tripmate.tripmate_backend.service.AccountDeletionException;
 import com.tripmate.tripmate_backend.service.InvalidTripException;
 import com.tripmate.tripmate_backend.service.PlanGenerationException;
+import com.tripmate.tripmate_backend.service.StopEditException;
 
 /** Turns bad requests into a clear 400 response the phone app can show. */
 @RestControllerAdvice
@@ -47,6 +48,12 @@ public class ApiErrorHandler {
 	@ResponseStatus(HttpStatus.BAD_REQUEST)
 	public ApiError handleInvalidTrip(InvalidTripException ex) {
 		return new ApiError("Could not save this trip", List.of(ex.getMessage()));
+	}
+
+	@ExceptionHandler(StopEditException.class)
+	public ResponseEntity<ApiError> handleStopEdit(StopEditException ex) {
+		HttpStatus status = ex.isUnavailable() ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.BAD_REQUEST;
+		return ResponseEntity.status(status).body(new ApiError(ex.getMessage(), List.of()));
 	}
 
 	@ExceptionHandler(AccountDeletionException.class)

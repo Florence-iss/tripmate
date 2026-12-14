@@ -30,6 +30,10 @@ public class GooglePlacesClient {
 	static final String FIELD_MASK = "places.id,places.displayName,places.formattedAddress,"
 			+ "places.businessStatus,places.regularOpeningHours,places.googleMapsUri,places.location,places.photos";
 
+	/** For restaurant lists: no hours or photos, but the rating (Google's Enterprise kind of Text Search). */
+	static final String FOOD_FIELD_MASK = "places.id,places.displayName,places.formattedAddress,places.businessStatus,"
+			+ "places.googleMapsUri,places.location,places.rating,places.userRatingCount";
+
 	/** Asks only for place IDs: Google's free kind of Text Search, used to see if Google works again. */
 	static final String PROBE_FIELD_MASK = "places.id";
 	/** Place Details asking only for photos (Google's free IDs-only kind). */
@@ -146,6 +150,25 @@ public class GooglePlacesClient {
 				.map(GooglePlace.Suggestion::placePrediction)
 				.filter(p -> p != null)
 				.toList();
+	}
+
+	/**
+	 * Restaurants matching a text like "Myanmar food restaurant", near a point (the trip's city). A paid Enterprise
+	 * Text Search (1,000 free a month), so callers cap and remember these. Restaurant searches don't pause AI plans.
+	 */
+	public List<GooglePlace> searchRestaurants(String text, double latitude, double longitude, int radiusMeters) {
+		Map<String, Object> circle = Map.of("center", Map.of("latitude", latitude, "longitude", longitude),
+				"radius", radiusMeters);
+		GooglePlace.SearchResponse response = restClient.post()
+				.uri("/v1/places:searchText")
+				.header("X-Goog-Api-Key", apiKey)
+				.header("X-Goog-FieldMask", FOOD_FIELD_MASK)
+				.contentType(MediaType.APPLICATION_JSON)
+				.body(Map.of("textQuery", text, "languageCode", "en", "pageSize", 10, "includedType", "restaurant",
+						"locationBias", Map.of("circle", circle)))
+				.retrieve()
+				.body(GooglePlace.SearchResponse.class);
+		return response == null || response.places() == null ? List.of() : response.places();
 	}
 
 	private GooglePlace.SearchResponse search(String query, String fieldMask) {

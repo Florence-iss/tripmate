@@ -187,6 +187,29 @@ class GooglePlacesClientTest {
 	}
 
 	@Test
+	void restaurantSearchAsksForRatingsNearTheCity() {
+		server.expect(requestTo("https://places.example/v1/places:searchText"))
+				.andExpect(method(HttpMethod.POST))
+				.andExpect(header("X-Goog-FieldMask", GooglePlacesClient.FOOD_FIELD_MASK))
+				.andExpect(content().json("""
+						{"textQuery": "Myanmar food restaurant", "languageCode": "en", "pageSize": 10,
+						 "includedType": "restaurant",
+						 "locationBias": {"circle": {"center": {"latitude": 3.14, "longitude": 101.69}, "radius": 30000}}}"""))
+				.andRespond(withSuccess("""
+						{"places": [{"id": "r1", "displayName": {"text": "Yangon Kitchen"}, "rating": 4.6,
+						  "userRatingCount": 120, "location": {"latitude": 3.15, "longitude": 101.7}}]}""",
+						MediaType.APPLICATION_JSON));
+
+		var found = client.searchRestaurants("Myanmar food restaurant", 3.14, 101.69, 30_000);
+
+		server.verify();
+		assertThat(found).singleElement().satisfies(p -> {
+			assertThat(p.rating()).isEqualTo(4.6);
+			assertThat(p.userRatingCount()).isEqualTo(120);
+		});
+	}
+
+	@Test
 	void noKeyMeansNothingToPause() {
 		RestClient.Builder b = RestClient.builder();
 		MockRestServiceServer google = MockRestServiceServer.bindTo(b).build();

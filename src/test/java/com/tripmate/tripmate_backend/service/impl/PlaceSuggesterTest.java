@@ -28,7 +28,7 @@ class PlaceSuggesterTest {
 	private final GooglePlacesClient google = mock(GooglePlacesClient.class);
 	private final OpenMeteoClient openMeteo = mock(OpenMeteoClient.class);
 	private final GoogleDailyUsage usage = mock(GoogleDailyUsage.class);
-	private final PlaceSuggester suggester = new PlaceSuggester(google, openMeteo, usage, 300);
+	private final PlaceSuggester suggester = new PlaceSuggester(google, new CityCentres(openMeteo), usage, 300);
 
 	private static GooglePlace.PlacePrediction prediction(String name, String address) {
 		return new GooglePlace.PlacePrediction("id-" + name, new GooglePlace.Text(name + ", " + address),

@@ -56,6 +56,23 @@ class TripServiceImplTest {
 	}
 
 	@Test
+	void updatesOnlyTheUsersOwnTripAndKeepsWhenItWasSaved() {
+		TripPlan plan = samplePlan();
+		TripPlanEntity mine = new TripPlanEntity("user-1", "Japan", "Kyoto", plan.startDate(), plan.endDate(), "{}",
+				java.time.OffsetDateTime.parse("2026-10-01T08:00:00Z"));
+		when(repo.findByIdAndUserId(5L, "user-1")).thenReturn(Optional.of(mine));
+		when(repo.findByIdAndUserId(5L, "user-2")).thenReturn(Optional.empty());
+		when(repo.save(any())).thenAnswer(call -> call.getArgument(0));
+
+		assertThat(service.update("user-1", 5L, plan)).hasValueSatisfying(s -> {
+			assertThat(s.days()).isEqualTo(2);
+			assertThat(s.savedAt()).isEqualTo("2026-10-01T08:00Z");
+		});
+		assertThat(service.get("user-1", 5L)).hasValueSatisfying(full -> assertThat(full.plan()).isEqualTo(plan));
+		assertThat(service.update("user-2", 5L, plan)).isEmpty();
+	}
+
+	@Test
 	void refusesEmptyPlansAndTooManyTrips() {
 		TripPlan empty = new TripPlan("Japan", "Kyoto", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 1), 1, null,
 				null, null, "JPY", null, null, null, java.util.List.of());

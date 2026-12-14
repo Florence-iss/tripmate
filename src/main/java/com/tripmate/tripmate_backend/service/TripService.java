@@ -15,6 +15,9 @@ public interface TripService {
 
 	Optional<SavedTrip.Full> get(String userId, Long tripId);
 
+	/** Replaces the trip's plan; empty if the trip doesn't exist or isn't this user's. */
+	Optional<SavedTrip.Summary> update(String userId, Long tripId, TripPlan plan);
+
 	/** True if the trip existed and belonged to this user. */
 	boolean delete(String userId, Long tripId);
 }

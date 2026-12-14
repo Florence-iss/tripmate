@@ -2,7 +2,7 @@ package com.tripmate.tripmate_backend.model;
 
 import java.util.List;
 
-/** The parts of a Google Places (New) Text Search result that TripMate uses. */
+/** The parts of a Google Places (New) result that TripMate uses. */
 public record GooglePlace(
 		String id,
 		DisplayName displayName,
@@ -11,7 +11,15 @@ public record GooglePlace(
 		OpeningHours regularOpeningHours,
 		String googleMapsUri,
 		LatLng location,
-		List<Photo> photos) {
+		List<Photo> photos,
+		Double rating, // 1–5 stars; only asked for in restaurant searches
+		Integer userRatingCount) {
+
+	public GooglePlace(String id, DisplayName displayName, String formattedAddress, String businessStatus,
+			OpeningHours regularOpeningHours, String googleMapsUri, LatLng location, List<Photo> photos) {
+		this(id, displayName, formattedAddress, businessStatus, regularOpeningHours, googleMapsUri, location, photos,
+				null, null);
+	}
 
 	/** name is a photo reference like "places/ABC/photos/XYZ"; authorAttributions credits the photographer. */
 	public record Photo(String name, int widthPx, int heightPx, List<Author> authorAttributions) {

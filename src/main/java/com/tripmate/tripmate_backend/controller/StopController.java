@@ -8,7 +8,7 @@ import com.tripmate.tripmate_backend.model.TripPlan;
 import com.tripmate.tripmate_backend.service.impl.StopEditor;
 
 /**
- * The traveller adds their own stops to a plan's day, or removes ones they added (login required). The app sends
+ * The traveller adds their own stops to a plan's day, or removes any stop (login required). The app sends
  * the whole plan and gets the changed plan back, with that day's cost worked out again; saving stays separate.
  */
 @RestController

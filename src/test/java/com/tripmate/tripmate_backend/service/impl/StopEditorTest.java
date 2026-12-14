@@ -226,16 +226,45 @@ class StopEditorTest {
 	}
 
 	@Test
-	void onlyStopsYouAddedCanBeRemovedAndTheDayIsWorkedOutAgain() {
+	void anyStopCanBeRemovedAndTheDayIsWorkedOutAgain() {
 		TripPlan withMine = plan(PRICES, stop(1, "Kinkaku-ji", 9, 35.00, false), stop(2, "My Cafe", 11, 35.01, true),
 				stop(3, "Ryoan-ji", 13, 35.02, false));
 
 		TripPlan changed = editor.removeStop(withMine, 1, 2);
+		TripPlan noClaude = editor.removeStop(withMine, 1, 1); // one of Claude's
 
 		assertThat(changed.days().get(0).stops()).extracting(Stop::name).containsExactly("Kinkaku-ji", "Ryoan-ji");
 		assertThat(changed.days().get(0).stops()).extracting(Stop::order).containsExactly(1, 2);
 		assertThat(changed.days().get(0).budget()).isNotEqualTo(OLD);
-		assertThatThrownBy(() -> editor.removeStop(withMine, 1, 1)).hasMessageContaining("Only stops you added");
+		assertThat(noClaude.days().get(0).stops()).extracting(Stop::name).containsExactly("My Cafe", "Ryoan-ji");
+		// 2 travellers × 500 for each stop left: My Cafe was added (its 500 is only test data) and Ryoan-ji
+		assertThat(noClaude.days().get(0).budget().entry().local()).isEqualByComparingTo("2000");
+		assertThatThrownBy(() -> editor.removeStop(withMine, 1, 9)).hasMessageContaining("isn't in day 1");
+	}
+
+	@Test
+	void removingTheLastStopLeavesAnEmptyDayThatOnlyCountsMeals() {
+		TripPlan one = plan(PRICES, stop(1, "Kinkaku-ji", 9, 35.00, false));
+
+		Day empty = editor.removeStop(one, 1, 1).days().get(0);
+
+		assertThat(empty.stops()).isEmpty();
+		assertThat(empty.budget().transport().local()).isZero();
+		assertThat(empty.budget().food().local()).isEqualByComparingTo("9000");
+		assertThat(empty.budget().transportNote()).isEqualTo(StopEditor.NO_PLACES);
+	}
+
+	@Test
+	void aPlaceCanBeAddedToAnEmptyDay() {
+		googleFinds("nishiki", google("Nishiki Market", 35.01, null));
+		TripPlan emptied = editor.removeStop(plan(PRICES, stop(1, "Kinkaku-ji", 9, 35.00, false)), 1, 1);
+
+		List<Stop> stops = editor.addStop(emptied, 1, "nishiki").days().get(0).stops();
+
+		assertThat(stops).singleElement().satisfies(s -> {
+			assertThat(s.name()).isEqualTo("Nishiki Market");
+			assertThat(s.arriveAt()).isEqualTo(LocalTime.of(10, 0));
+		});
 	}
 
 	@Test

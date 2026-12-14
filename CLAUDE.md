@@ -82,8 +82,8 @@ Claude's stops (found, open for business, open that weekday, not already in the 
 least travel to the day's route at a time between its neighbours (07:00–22:00, 30 min apart), marks it
 `addedByYou` (entry fee unknown: 0, the app says "check") and works out the day's cost again from `plan.prices`
 (the local unit prices, now sent and saved with every plan; older plans keep their budget with a note).
-`POST /plan/stops/remove` with `{plan, dayNumber, order}` removes a stop the traveller added (Claude's stay). Max 8
-stops a day. Uncached Google checks are capped at `ADD_STOP_LIMIT_PER_DAY` (50) a day (`google_daily_usage`);
+`POST /plan/stops/remove` with `{plan, dayNumber, order}` removes any stop, Claude's too (a day may end up empty:
+then only meals count). Max 8 stops a day. Uncached Google checks are capped at `ADD_STOP_LIMIT_PER_DAY` (50) a day (`google_daily_usage`);
 problems come back as `{error}` with 400 (their mistake) or 503 (Google down, cap reached).
 
 Food from home: `GET /food/home?cuisine=&city=&country=` (open) lists up to 6 open restaurants serving the

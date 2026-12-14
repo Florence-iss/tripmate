@@ -27,7 +27,7 @@ import com.tripmate.tripmate_backend.service.PlanGenerationException;
 import com.tripmate.tripmate_backend.service.StopEditException;
 
 /**
- * Lets the traveller add their own stops to a plan's day, and remove the ones they added. A new stop is checked
+ * Lets the traveller add their own stops to a plan's day, and remove any stop (Claude's too). A new stop is checked
  * on Google like Claude's stops (it must exist, be open for business and open on that weekday, and not already be
  * in the trip), goes where it adds the least travel to the day's route, gets a time between its neighbours, and
  * the day's cost is worked out again. Its entry fee isn't known (Google doesn't have fees), so it counts as 0 and
@@ -50,6 +50,7 @@ public class StopEditor {
 	static final int MIN_GAP = 30;
 	static final int USUAL_GAP = 90;
 	static final String NOT_UPDATED = " (not updated for stops you changed)";
+	static final String NO_PLACES = "No places planned, so no trips counted";
 
 	private final GooglePlaceVerifier places;
 	private final GoogleDailyUsage usage;
@@ -117,15 +118,15 @@ public class StopEditor {
 		return withDay(plan, day, stops);
 	}
 
-	/** Removes a stop the traveller added. Claude's stops stay (the plan was checked with them). */
+	/**
+	 * Removes a stop the traveller doesn't want, Claude's or their own. A day may end up with no stops (then it only
+	 * counts meals); the traveller can add their own places to it.
+	 */
 	public TripPlan removeStop(TripPlan plan, int dayNumber, int order) {
 		check(plan);
 		Day day = dayOf(plan, dayNumber);
 		Stop stop = day.stops().stream().filter(s -> s.order() == order).findFirst()
 				.orElseThrow(() -> new StopEditException("That stop isn't in day " + dayNumber + "."));
-		if (!stop.addedByYou()) {
-			throw new StopEditException("Only stops you added can be removed.");
-		}
 		List<Stop> stops = new ArrayList<>(day.stops());
 		stops.remove(stop);
 		return withDay(plan, day, stops);
@@ -149,8 +150,11 @@ public class StopEditor {
 			}
 			return new Budget(old.entry(), old.food(), old.transport(), old.total(), old.transportNote() + NOT_UPDATED);
 		}
-		return costs.dayBudget(stops, plan.prices(), requestOf(plan), LocalMoney.of(plan.localCurrency(), rate(plan)),
-				plan.stay());
+		Budget budget = costs.dayBudget(stops, plan.prices(), requestOf(plan),
+				LocalMoney.of(plan.localCurrency(), rate(plan)), plan.stay());
+		return stops.isEmpty()
+				? new Budget(budget.entry(), budget.food(), budget.transport(), budget.total(), NO_PLACES)
+				: budget;
 	}
 
 	/** Today's rate (cached by ExchangeRateClient); if unavailable, the one the plan's amounts were made with. */

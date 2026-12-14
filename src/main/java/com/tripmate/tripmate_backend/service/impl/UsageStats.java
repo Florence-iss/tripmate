@@ -59,13 +59,17 @@ public class UsageStats {
 		}
 	}
 
-	/** Keeps one paid Claude call: what it was for (PLAN or PACKING), tokens and estimated US$ (null if unknown). */
-	public void claudeCall(String kind, String model, long inputTokens, long outputTokens, Double usd) {
+	/**
+	 * Keeps one paid Claude call: what it was for (PLAN or PACKING), the city ("Kyoto, Japan"), tokens and estimated
+	 * US$ (null if unknown).
+	 */
+	public void claudeCall(String kind, String place, String model, long inputTokens, long outputTokens, Double usd) {
 		try {
 			jdbc.update("""
-					INSERT INTO ai_calls (called_at, kind, model, input_tokens, output_tokens, usd)
-					VALUES (?, ?, ?, ?, ?, ?)""",
-					OffsetDateTime.now(clock), kind, model, inputTokens, outputTokens,
+					INSERT INTO ai_calls (called_at, kind, place, model, input_tokens, output_tokens, usd)
+					VALUES (?, ?, ?, ?, ?, ?, ?)""",
+					OffsetDateTime.now(clock), kind, place == null || place.length() <= 210 ? place
+							: place.substring(0, 210), model, inputTokens, outputTokens,
 					usd == null ? null : BigDecimal.valueOf(usd));
 		}
 		catch (DataAccessException e) {

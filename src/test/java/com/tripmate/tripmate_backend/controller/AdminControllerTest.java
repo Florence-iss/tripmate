@@ -43,6 +43,8 @@ class AdminControllerTest {
 	void needsALogin() throws Exception {
 		mockMvc.perform(get("/admin/summary")).andExpect(status().isUnauthorized());
 		mockMvc.perform(get("/admin/check")).andExpect(status().isUnauthorized());
+		mockMvc.perform(get("/admin/users")).andExpect(status().isUnauthorized());
+		mockMvc.perform(get("/admin/report")).andExpect(status().isUnauthorized());
 	}
 
 	@Test
@@ -52,7 +54,11 @@ class AdminControllerTest {
 				.andExpect(jsonPath("$.error").value("Admins only"));
 		mockMvc.perform(get("/admin/check").with(loginAs("someone@example.com"))).andExpect(status().isForbidden());
 		mockMvc.perform(get("/admin/check").with(jwt())).andExpect(status().isForbidden()); // no email at all
+		mockMvc.perform(get("/admin/users").with(loginAs("someone@example.com"))).andExpect(status().isForbidden());
+		mockMvc.perform(get("/admin/report").with(loginAs("someone@example.com"))).andExpect(status().isForbidden());
 		verify(report, never()).summary();
+		verify(report, never()).userList();
+		verify(report, never()).trends(org.mockito.ArgumentMatchers.anyInt());
 	}
 
 	@Test
@@ -64,5 +70,19 @@ class AdminControllerTest {
 		mockMvc.perform(get("/admin/summary").with(loginAs("second@example.com")))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.users.total").value(3));
+	}
+
+	@Test
+	void theOwnerSeesPeopleAndTheReport() throws Exception {
+		when(report.userList()).thenReturn(new com.tripmate.tripmate_backend.model.AdminUsers(List.of(), 15, null));
+		when(report.trends(90)).thenReturn(new com.tripmate.tripmate_backend.model.AdminTrends(90, null, null,
+				List.of(), null, List.of(), List.of(), null));
+
+		mockMvc.perform(get("/admin/users").with(loginAs("owner@example.com")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.planLimitPerUser").value(15));
+		mockMvc.perform(get("/admin/report").param("days", "90").with(loginAs("owner@example.com")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.days").value(90));
 	}
 }

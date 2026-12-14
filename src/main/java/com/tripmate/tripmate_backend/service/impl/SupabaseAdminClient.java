@@ -28,12 +28,12 @@ public class SupabaseAdminClient {
 	static final int PAGE_SIZE = 1000;
 	static final int MAX_PAGES = 10;
 
-	/** When a login was made and last used; nothing else (no email) is read. */
-	public record LoginDates(@JsonProperty("created_at") OffsetDateTime createdAt,
+	/** One login as the owner's admin page needs it: who, when it was made and when it was last used. */
+	public record Login(String id, String email, @JsonProperty("created_at") OffsetDateTime createdAt,
 			@JsonProperty("last_sign_in_at") OffsetDateTime lastSignInAt) {
 	}
 
-	record UserPage(List<LoginDates> users) {
+	record UserPage(List<Login> users) {
 	}
 
 	private final RestClient restClient;
@@ -74,13 +74,13 @@ public class SupabaseAdminClient {
 		}
 	}
 
-	/** Every login's dates, for the admin page; empty if the secret key isn't set or Supabase can't be asked. */
-	public Optional<List<LoginDates>> listLogins() {
+	/** Every login, for the owner's admin page; empty if the secret key isn't set or Supabase can't be asked. */
+	public Optional<List<Login>> listLogins() {
 		if (!configured) {
 			return Optional.empty();
 		}
 		try {
-			List<LoginDates> all = new ArrayList<>();
+			List<Login> all = new ArrayList<>();
 			for (int page = 1; page <= MAX_PAGES; page++) {
 				int pageNumber = page;
 				UserPage body = restClient.get()
@@ -88,7 +88,7 @@ public class SupabaseAdminClient {
 								.queryParam("per_page", PAGE_SIZE).build())
 						.retrieve()
 						.body(UserPage.class);
-				List<LoginDates> users = body == null || body.users() == null ? List.of() : body.users();
+				List<Login> users = body == null || body.users() == null ? List.of() : body.users();
 				all.addAll(users);
 				if (users.size() < PAGE_SIZE) {
 					break;

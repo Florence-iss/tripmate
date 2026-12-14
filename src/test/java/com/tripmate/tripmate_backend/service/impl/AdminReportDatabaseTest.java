@@ -22,8 +22,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import com.tripmate.tripmate_backend.model.AdminSummary;
 import com.tripmate.tripmate_backend.model.AdminSummary.Activity;
 import com.tripmate.tripmate_backend.model.AdminSummary.Limit;
+import com.tripmate.tripmate_backend.model.AdminTrends;
+import com.tripmate.tripmate_backend.model.AdminUsers;
+import com.tripmate.tripmate_backend.model.AdminUsers.UserUsage;
 import com.tripmate.tripmate_backend.model.AiUsageEntity.Kind;
-import com.tripmate.tripmate_backend.service.impl.SupabaseAdminClient.LoginDates;
+import com.tripmate.tripmate_backend.service.impl.SupabaseAdminClient.Login;
 
 /**
  * The admin summary adds up the real (local) database correctly. Runs in 2031 so other local data (all older)
@@ -64,13 +67,13 @@ class AdminReportDatabaseTest {
 		return OffsetDateTime.parse(at);
 	}
 
-	@Test
-	void addsUpPeopleUseCostsAndLimits() {
+	/** Two people's use in March 2031, and three logins (one never used anything). */
+	private AdminReport withTestData() {
 		aiUsage("PLAN", "admin-test-a", "2031-03-15T09:00:00Z"); // today
 		aiUsage("PLAN", "admin-test-a", "2031-03-14T12:00:00Z"); // last 24 h
 		aiUsage("PLAN", "admin-test-a", "2031-03-12T12:00:00Z"); // last 7 days
 		aiUsage("PLAN", "admin-test-b", "2031-03-02T12:00:00Z"); // this month only
-		aiUsage("PACKING", "admin-test-a", "2031-03-15T08:00:00Z");
+		aiUsage("PACKING", "admin-test-a", "2031-03-15T09:00:00Z");
 		jdbc.update("""
 				INSERT INTO trip_plans (country, city, start_date, end_date, plan_json, created_at, user_id)
 				VALUES ('Japan', 'Kyoto', DATE '2031-04-01', DATE '2031-04-02', '{}'::jsonb, ?, 'admin-test-a')""",
@@ -82,22 +85,27 @@ class AdminReportDatabaseTest {
 		today.add(UsageStats.GOOGLE_PHOTO);
 		today.add(UsageStats.PLAN_FAILED);
 		statsAt("2031-03-01T09:00:00Z").add(UsageStats.GOOGLE_PLACE_CHECK);
-		today.claudeCall("PLAN", "claude-sonnet-5-5", 1000, 2000, 0.03);
-		today.claudeCall("PACKING", "claude-sonnet-5-5", 100, 200, 0.01);
-		statsAt("2031-03-02T12:00:00Z").claudeCall("PLAN", "claude-sonnet-5-5", 1000, 3000, 0.05);
+		today.claudeCall("PLAN", "Kyoto, Japan", "claude-sonnet-5-5", 1000, 2000, 0.03);
+		today.claudeCall("PACKING", "Kyoto, Japan", "claude-sonnet-5-5", 100, 200, 0.01);
+		statsAt("2031-03-02T12:00:00Z").claudeCall("PLAN", "Osaka, Japan", "claude-sonnet-5-5", 1000, 3000, 0.05);
 		jdbc.update("INSERT INTO google_daily_usage (day, kind, calls) VALUES (DATE '2031-03-15', 'PLACE_SUGGEST', 7)");
 
 		SupabaseAdminClient supabase = mock(SupabaseAdminClient.class);
 		when(supabase.listLogins()).thenReturn(Optional.of(List.of(
-				new LoginDates(t("2031-03-14T08:00:00Z"), t("2031-03-15T08:00:00Z")),
-				new LoginDates(t("2031-03-03T08:00:00Z"), t("2031-03-03T08:00:00Z")),
-				new LoginDates(t("2030-01-01T08:00:00Z"), null))));
+				new Login("admin-test-a", "a@example.test", t("2031-03-14T08:00:00Z"), t("2031-03-15T08:00:00Z")),
+				new Login("admin-test-b", "b@example.test", t("2031-03-03T08:00:00Z"), t("2031-03-03T08:00:00Z")),
+				new Login("admin-test-c", "c@example.test", t("2030-01-01T08:00:00Z"), null))));
 		AiUsageLimiter limiter = mock(AiUsageLimiter.class);
 		when(limiter.perApp(Kind.PLAN)).thenReturn(30);
 		when(limiter.perUser(Kind.PLAN)).thenReturn(15);
 		when(limiter.perApp(Kind.PACKING)).thenReturn(60);
 
-		AdminSummary summary = new AdminReport(jdbc, supabase, limiter, 500, 300, 50, 20, at(NOW)).summary();
+		return new AdminReport(jdbc, supabase, limiter, 500, 300, 50, 20, at(NOW));
+	}
+
+	@Test
+	void addsUpPeopleUseCostsAndLimits() {
+		AdminSummary summary = withTestData().summary();
 
 		assertThat(summary.countingSince()).isNotNull();
 		assertThat(summary.users()).isEqualTo(new AdminSummary.Users(3, 1, 2, 1, 1, summary.users().withSavedTrips(),
@@ -129,6 +137,50 @@ class AdminReportDatabaseTest {
 				new Limit("AI packing lists, everyone", 1, 60, "last 24 hours"),
 				new Limit("Hotel and place hints", 7, 300, "today (UTC)"),
 				new Limit("Photos", 1, 500, "today (UTC)"));
+	}
+
+	@Test
+	void listsEveryoneWithWhatTheyUsedMostRecentlyActiveFirst() {
+		AdminUsers list = withTestData().userList();
+
+		assertThat(list.planLimitPerUser()).isEqualTo(15);
+		assertThat(list.note()).isNull();
+		assertThat(list.users()).extracting(UserUsage::email).containsExactly("a@example.test", "b@example.test",
+				"c@example.test");
+		UserUsage a = list.users().get(0);
+		assertThat(List.of(a.aiPlansLast24h(), a.aiPlansThisMonth(), a.aiPlansTotal(), a.packingLists(), a.savedTrips()))
+				.containsExactly(2L, 3L, 3L, 1L, 1L);
+		assertThat(a.lastActive()).isEqualTo(t("2031-03-15T09:30:00Z")); // the saved trip
+		// plans cost US$0.08 over 4 plans, the packing list US$0.01: 3 × 0.02 + 1 × 0.01
+		assertThat(a.estimatedUsd()).isCloseTo(0.07, within(1e-9));
+		assertThat(list.users().get(1).lastActive()).isEqualTo(t("2031-03-03T08:00:00Z")); // last login
+		assertThat(list.users().get(2).lastActive()).isNull();
+		assertThat(list.users().get(2).estimatedUsd()).isZero();
+	}
+
+	@Test
+	void reportsEachDayAndThePopularCities() {
+		AdminReport report = withTestData();
+
+		AdminTrends week = report.trends(3); // at least 7 days
+		assertThat(week.days()).isEqualTo(7);
+		assertThat(week.from()).isEqualTo(java.time.LocalDate.of(2031, 3, 9));
+		assertThat(week.daily()).hasSize(7);
+		AdminTrends.Day today = week.daily().get(6);
+		assertThat(today).isEqualTo(new AdminTrends.Day(java.time.LocalDate.of(2031, 3, 15), 1, 0, 1, 1, 1, 0L, 1,
+				today.claudeUsd(), 4));
+		assertThat(today.claudeUsd()).isCloseTo(0.04, within(1e-9));
+		assertThat(week.daily().get(5).signups()).isEqualTo(1L);
+		assertThat(week.totals().aiPlans()).isEqualTo(3);
+		assertThat(week.totals().activeUsers()).isEqualTo(1);
+		assertThat(week.totals().signups()).isEqualTo(1L);
+		assertThat(week.plannedPlaces()).containsExactly(new AdminTrends.Place("Kyoto, Japan", 1));
+		assertThat(week.savedPlaces()).containsExactly(new AdminTrends.Place("Kyoto, Japan", 1));
+
+		AdminTrends month = report.trends(30);
+		assertThat(month.plannedPlaces()).extracting(AdminTrends.Place::name).containsExactly("Kyoto, Japan",
+				"Osaka, Japan");
+		assertThat(month.totals().activeUsers()).isEqualTo(2);
 	}
 
 	@Test

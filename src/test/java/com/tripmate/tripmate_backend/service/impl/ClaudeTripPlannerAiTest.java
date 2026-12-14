@@ -98,7 +98,7 @@ class ClaudeTripPlannerAiTest {
 		planner.draftPlan(KYOTO_2_DAYS);
 
 		// 10 in + 20 out tokens at Opus 5.5's US$4 / US$20 per million
-		org.mockito.Mockito.verify(stats).claudeCall("PLAN", "claude-opus-5-5", 10, 20, 0.00044);
+		org.mockito.Mockito.verify(stats).claudeCall("PLAN", "Kyoto, Japan", "claude-opus-5-5", 10, 20, 0.00044);
 		assertThat(ClaudeTripPlannerAi.usd("some-other-model", 10, 20)).isNull();
 	}
 

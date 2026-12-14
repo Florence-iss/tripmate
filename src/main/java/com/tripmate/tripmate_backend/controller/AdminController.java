@@ -13,6 +13,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.tripmate.tripmate_backend.controller.ApiErrorHandler.ApiError;
@@ -46,6 +47,18 @@ public class AdminController {
 	@GetMapping("/summary")
 	public ResponseEntity<?> summary(@AuthenticationPrincipal Jwt user) {
 		return isAdmin(user) ? ResponseEntity.ok(report.summary()) : adminsOnly();
+	}
+
+	/** Everyone who signed up and what they used (emails included: owner only). */
+	@GetMapping("/users")
+	public ResponseEntity<?> users(@AuthenticationPrincipal Jwt user) {
+		return isAdmin(user) ? ResponseEntity.ok(report.userList()) : adminsOnly();
+	}
+
+	/** Day-by-day use over the last 7 to 90 days. */
+	@GetMapping("/report")
+	public ResponseEntity<?> report(@AuthenticationPrincipal Jwt user, @RequestParam(defaultValue = "30") int days) {
+		return isAdmin(user) ? ResponseEntity.ok(report.trends(days)) : adminsOnly();
 	}
 
 	private boolean isAdmin(Jwt user) {

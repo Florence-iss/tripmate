@@ -224,7 +224,8 @@ public class ClaudeTripPlannerAi implements TripPlannerAi, PackingAi {
 			throw new PlanGenerationException("Claude request failed: " + e.getMessage(), e);
 		}
 
-		logCost("PLAN", "plan for " + request.city() + " (" + days + " days)", response);
+		logCost("PLAN", placeOf(request.city(), request.country()), "plan for " + request.city() + " (" + days + " days)",
+				response);
 		StopReason stop = response.stopReason().orElse(null);
 		if (StopReason.REFUSAL.equals(stop)) {
 			throw new PlanGenerationException("Claude declined to plan this trip");
@@ -262,7 +263,7 @@ public class ClaudeTripPlannerAi implements TripPlannerAi, PackingAi {
 			throw new PlanGenerationException("Claude request failed: " + e.getMessage(), e);
 		}
 
-		logCost("PACKING", "packing list for " + city.trim(), response);
+		logCost("PACKING", placeOf(city, country), "packing list for " + city.trim(), response);
 		StopReason stop = response.stopReason().orElse(null);
 		if (StopReason.REFUSAL.equals(stop)) {
 			throw new PlanGenerationException("Claude declined to write this packing list");
@@ -281,13 +282,20 @@ public class ClaudeTripPlannerAi implements TripPlannerAi, PackingAi {
 	 * One log line per paid Claude call, e.g. "Claude plan for Kyoto (3 days): 1200 in + 5400 out tokens ≈ US$0.0564",
 	 * and the same call kept for the admin page (kind PLAN or PACKING).
 	 */
-	private void logCost(String kind, String what, StructuredMessage<?> response) {
+	private void logCost(String kind, String place, String what, StructuredMessage<?> response) {
 		long in = response.usage().inputTokens();
 		long out = response.usage().outputTokens();
 		log.info("Claude {}: {} in + {} out tokens{}", what, in, out, costText(model, in, out));
 		if (stats != null) {
-			stats.claudeCall(kind, model, in, out, usd(model, in, out));
+			stats.claudeCall(kind, place, model, in, out, usd(model, in, out));
 		}
+	}
+
+	/** "Kyoto, Japan" for the admin report's destinations. */
+	static String placeOf(String city, String country) {
+		String c = city == null ? "" : city.trim();
+		String n = country == null ? "" : country.trim();
+		return n.isEmpty() ? c : c + ", " + n;
 	}
 
 	/** " ≈ US$0.0564" at Anthropic's prices, or "" for a model not in PRICES. */

@@ -103,7 +103,12 @@ trips, places added/removed), estimated spending this month (Claude from `ai_cal
 Google's free monthly allowances) and how much of each cap is used now. `UsageStats` keeps the counts the other
 tables don't (`daily_stats`, per UTC day, uncapped) and each paid Claude call's tokens and US$ (`ai_calls`, no user
 ID); writing them never breaks a request. Counting started with the admin page, so earlier Google calls and costs
-are missing. The website shows it at /admin, linked from the ☰ menu only for the admin login.
+are missing. `GET /admin/users` lists every login (email, joined, last login, last active) with their AI plans (24 h,
+month, all time), packing lists, saved trips and an estimated cost (their count × the average recorded cost);
+`GET /admin/report?days=7|30|90` gives each UTC day's AI, sample and failed plans, packing lists, saved trips,
+sign-ups, people active, Claude US$ and Google calls, plus the most planned (`ai_calls.place`) and saved cities.
+The website shows them at /admin, /admin/users and /admin/report with their own tabs, linked from the ☰ menu only
+for the admin login.
 
 Account deletion (login required; Apple requires it for apps with sign-up): `DELETE /account` deletes the user's
 saved trips and `ai_usage` rows, then their Supabase login (`SupabaseAdminClient`, Auth admin API), all in one

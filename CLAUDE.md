@@ -21,7 +21,10 @@ React Native (Expo) and calls this API.
   with Supabase's public keys (Spring Security resource server). The only Supabase secret on the backend is
   `SUPABASE_SECRET_KEY`, used solely to delete a login when its owner deletes their account.
 - Hosting: Render free web service (Docker, `render.yaml`, Singapore), database = the Supabase project's PostgreSQL
-  (session pooler). Free Render sleeps after 15 min idle (first request ~1 min). Owner prefers non-AWS hosts with
+  (session pooler). Free Render sleeps after 15 min idle. Waking took ~2 min (123 s on 2026-12-14), so the
+  Docker image saves the started app's Java classes (Class Data Sharing, practice run at build time, no database)
+  and uses only the quick Java compiler: ~25 s instead of ~115 s in a test at a quarter CPU. The website also wakes
+  the server as soon as it opens (GET /health) and every 10 min while it's open. Owner prefers non-AWS hosts with
   fixed prices or hard caps.
 
 ## Build plan
@@ -79,7 +82,7 @@ Code is in `src/main/java/com/tripmate/tripmate_backend/`, split into `controlle
 `repository/`, `service/` (interfaces) and `service/impl/`. How a plan is made (`PlanServiceImpl`):
 1. AI on: Claude drafts places plus a local price list (at `AI_EFFORT` low by default: on 2026-12-12 a 4-day
    plan took ~16 s and US$0.028 at low vs ~33 s and US$0.047 at high, with a few more slips) →
-   `GooglePlaceVerifier` looks up every place on Google 4 at a time, drops unreal or closed places and places
+   `GooglePlaceVerifier` looks up every place on Google 8 at a time, drops unreal or closed places and places
    already used earlier in the trip (same Google ID, even under another name), and adds map locations → `PlanDraftValidator` checks it, including that every price is within a
    sensible SGD range (one retry if it fails).
    AI off: `SamplePlanBuilder` makes a placeholder plan in the country's currency.

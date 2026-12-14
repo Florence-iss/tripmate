@@ -50,8 +50,11 @@ public class GooglePlaceVerifier implements PlaceVerifier {
 
 	private static final Logger log = LoggerFactory.getLogger(GooglePlaceVerifier.class);
 
-	/** How many Google lookups run at the same time; below the database pool (5) so other visitors still get one. */
-	static final int PARALLEL_LOOKUPS = 4;
+	/**
+	 * How many Google lookups run at the same time. Each one mostly waits for Google; it only borrows a database
+	 * connection for a moment (cache read and save), so more lookups than the pool (5) just take turns briefly.
+	 */
+	static final int PARALLEL_LOOKUPS = 8;
 
 	private final GooglePlacesClient google;
 	private final PlaceCacheRepository cache;

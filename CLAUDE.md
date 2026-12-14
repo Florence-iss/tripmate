@@ -96,6 +96,10 @@ Saved trips (login required, `Authorization: Bearer <Supabase access token>`): `
 `GET /trips` (list), `GET /trips/{id}` (open), `PUT /trips/{id}` (replace its plan, e.g. after adding a stop), `DELETE /trips/{id}`. Each user only ever sees their own trips
 (owner = the ticket's `sub`); someone else's trip is a 404. Max 100 trips per user. `POST /plan` stays open.
 
+`POST /account/more-plans` (login needed): the "I'd like more AI plans" button under the daily-limit notice;
+counted once per person per day as `MORE_PLANS_WANTED` ("Asked for more AI plans" on the admin page), to judge
+whether a paid plan is worth building. Nothing about the person is stored.
+
 Admin page (owner only): `GET /admin/check` (204 if this login's `email` is in `ADMIN_EMAILS`, else 403) and
 `GET /admin/summary` (`AdminReport`, read-only, free): sign-ups from Supabase's Auth admin API (needs
 `SUPABASE_SECRET_KEY`; only dates are read), what people did (AI plans, failed and sample plans, packing lists, saved

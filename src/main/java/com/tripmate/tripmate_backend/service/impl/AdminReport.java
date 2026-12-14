@@ -129,7 +129,8 @@ public class AdminReport {
 				timed("AI packing lists", "SELECT COUNT(*) FROM ai_usage WHERE kind = 'PACKING' AND used_at >= ?", p),
 				timed("Trips saved", "SELECT COUNT(*) FROM trip_plans WHERE created_at >= ?", p),
 				daily("Places added by travellers", UsageStats.STOP_ADDED, p),
-				daily("Places removed", UsageStats.STOP_REMOVED, p));
+				daily("Places removed", UsageStats.STOP_REMOVED, p),
+				daily("Asked for more AI plans", UsageStats.MORE_PLANS_WANTED, p));
 	}
 
 	private Activity timed(String label, String sql, Periods p) {

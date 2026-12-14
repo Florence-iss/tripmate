@@ -51,7 +51,7 @@ public class SecurityConfig {
 				.cors(Customizer.withDefaults()) // lets the web app (another site) call the API; see corsConfigurationSource
 				.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.authorizeHttpRequests(auth -> auth
-						.requestMatchers("/trips", "/trips/**", "/account", "/plan/stops", "/plan/stops/**", "/admin/**")
+						.requestMatchers("/trips", "/trips/**", "/account", "/account/**", "/plan/stops", "/plan/stops/**", "/admin/**")
 								.authenticated()
 						.anyRequest().permitAll())
 				.oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()).authenticationEntryPoint(loginNeeded))

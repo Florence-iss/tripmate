@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.tripmate.tripmate_backend.controller.AccountController;
 import com.tripmate.tripmate_backend.service.AccountService;
+import com.tripmate.tripmate_backend.service.impl.UsageStats;
 
 /** The browser's "may I call you?" check (preflight): only the TripMate website and local dev get a yes. */
 @WebMvcTest(AccountController.class)
@@ -25,6 +26,9 @@ class CorsTest {
 
 	@MockitoBean
 	private AccountService accounts;
+
+	@MockitoBean
+	private UsageStats stats;
 
 	private ResultActions preflight(String origin) throws Exception {
 		return mockMvc.perform(options("/account")

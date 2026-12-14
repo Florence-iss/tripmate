@@ -6,6 +6,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -19,6 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.tripmate.tripmate_backend.config.SecurityConfig;
 import com.tripmate.tripmate_backend.service.AccountDeletionException;
 import com.tripmate.tripmate_backend.service.AccountService;
+import com.tripmate.tripmate_backend.service.impl.UsageStats;
 
 @WebMvcTest(AccountController.class)
 @Import(SecurityConfig.class)
@@ -29,6 +31,19 @@ class AccountControllerTest {
 
 	@MockitoBean
 	private AccountService accounts;
+
+	@MockitoBean
+	private UsageStats stats;
+
+	@Test
+	void wantingMorePlansIsCountedForTheLoggedInUser() throws Exception {
+		mockMvc.perform(post("/account/more-plans")).andExpect(status().isUnauthorized());
+		verify(stats, never()).addOncePerUser(any(), any());
+
+		mockMvc.perform(post("/account/more-plans").with(jwt().jwt(j -> j.subject("user-1"))))
+				.andExpect(status().isNoContent());
+		verify(stats).addOncePerUser(UsageStats.MORE_PLANS_WANTED, "user-1");
+	}
 
 	@Test
 	void needsALogin() throws Exception {

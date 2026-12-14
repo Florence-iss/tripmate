@@ -5,6 +5,8 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +32,8 @@ public class UsageStats {
 	public static final String PLAN_FAILED = "PLAN_FAILED";
 	public static final String STOP_ADDED = "STOP_ADDED";
 	public static final String STOP_REMOVED = "STOP_REMOVED";
+	/** Someone at the daily AI plan limit tapped "I'd like more AI plans" (a hint of interest in a paid plan). */
+	public static final String MORE_PLANS_WANTED = "MORE_PLANS_WANTED";
 
 	private static final Logger log = LoggerFactory.getLogger(UsageStats.class);
 
@@ -44,6 +48,22 @@ public class UsageStats {
 	UsageStats(JdbcTemplate jdbc, Clock clock) {
 		this.jdbc = jdbc;
 		this.clock = clock;
+	}
+
+	/** "day|name|user" already counted today, so one person tapping again doesn't count twice (lost on restart). */
+	private final Set<String> countedToday = ConcurrentHashMap.newKeySet();
+	private volatile LocalDate countedDay;
+
+	/** Adds one to today's count of this name, at most once per user per day (UTC). */
+	public void addOncePerUser(String name, String userId) {
+		LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
+		if (!today.equals(countedDay)) {
+			countedToday.clear();
+			countedDay = today;
+		}
+		if (countedToday.add(today + "|" + name + "|" + userId)) {
+			add(name);
+		}
 	}
 
 	/** Adds one to today's count of this name. */

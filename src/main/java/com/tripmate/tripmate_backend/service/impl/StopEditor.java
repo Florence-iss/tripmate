@@ -129,6 +129,7 @@ public class StopEditor {
 		if (stops == null) {
 			throw new StopEditException("Day " + dayNumber + " has no free time left for another stop.");
 		}
+		stops = DayOrder.farthestFirst(stops, plan.stay()); // the whole day again: farthest from the hotel first
 		count(UsageStats.STOP_ADDED);
 		return withDay(plan, day, stops);
 	}

@@ -150,6 +150,47 @@ class StopEditorTest {
 		assertThat(first.get(0).arriveAt()).isEqualTo(LocalTime.of(7, 30));
 	}
 
+	private static TripPlan nearHotel(Stop... dayOneStops) {
+		TripPlan p = plan(PRICES, dayOneStops);
+		return new TripPlan(p.country(), p.city(), p.startDate(), p.endDate(), p.travelers(), p.style(), p.transport(),
+				new TripPlan.Stay("Hotel", true, "Hotel Kyoto", 34.99, 135.77), p.localCurrency(), p.thingsToBring(),
+				p.mustTryFood(), p.carRental(), p.days(), null, PRICES);
+	}
+
+	private static Stop allDay(int order, String name, int hour, double lat) {
+		return new Stop(order, name, LocalTime.of(hour, 0), "Open 24 hours", YEN.money(500), List.of(), lat, 135.77,
+				null, null, false);
+	}
+
+	@Test
+	void withAKnownHotelTheDayStartsFarthestFromItAndEndsNearest() {
+		googleFinds("nishiki", google("Nishiki Market", 35.01, "1,2,3,4,5,6"));
+		TripPlan plan = nearHotel(allDay(1, "Kinkaku-ji", 9, 35.00), allDay(2, "Ryoan-ji", 13, 35.02),
+				allDay(3, "Arashiyama", 16, 35.04));
+
+		List<Stop> stops = editor.addStop(plan, 1, "nishiki").days().get(0).stops();
+
+		// farthest (Arashiyama, 35.04) first, nearest (Kinkaku-ji, 35.00) last; the day's times stay in place
+		assertThat(stops).extracting(Stop::name)
+				.containsExactly("Arashiyama", "Ryoan-ji", "Nishiki Market", "Kinkaku-ji");
+		assertThat(stops).extracting(s -> s.arriveAt().toString()).containsExactly("09:00", "13:00", "16:00", "17:30");
+		assertThat(stops).extracting(Stop::order).containsExactly(1, 2, 3, 4);
+		assertThat(stops.get(2).addedByYou()).isTrue();
+	}
+
+	@Test
+	void theDayKeepsItsOrderIfThatWouldSendSomeoneToAClosedPlace() {
+		googleFinds("nishiki", google("Nishiki Market", 35.01, "1,2,3,4,5,6"));
+		// Kinkaku-ji closes at 5 PM, and the nearest place would get the day's last time (17:30)
+		TripPlan plan = nearHotel(stop(1, "Kinkaku-ji", 9, 35.00, false), stop(2, "Ryoan-ji", 13, 35.02, false),
+				stop(3, "Arashiyama", 16, 35.04, false));
+
+		List<Stop> stops = editor.addStop(plan, 1, "nishiki").days().get(0).stops();
+
+		assertThat(stops).extracting(Stop::name)
+				.containsExactly("Kinkaku-ji", "Ryoan-ji", "Arashiyama", "Nishiki Market");
+	}
+
 	@Test
 	void placesGoogleCantFindOrThatAreClosedThatDayAreRefused() {
 		PlaceCacheEntity missing = new PlaceCacheEntity("key-x");

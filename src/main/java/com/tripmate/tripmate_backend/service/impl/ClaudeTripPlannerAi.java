@@ -200,7 +200,8 @@ public class ClaudeTripPlannerAi implements TripPlannerAi, PackingAi {
 				request.travelersOrDefault(), describe(request.styleOrDefault()),
 				describe(request.transportOrDefault()),
 				request.hasStay() ? "Staying at: " + request.stayAt().trim()
-						+ ". Start and end each day there; keep travel from it short.\n" : "",
+						+ ". Start and end each day there. Begin each day at its stop farthest from there and work"
+						+ " back towards it, so the day ends nearby.\n" : "",
 				days);
 
 		StructuredMessageCreateParams<AiPlanDraft> params = MessageCreateParams.builder()

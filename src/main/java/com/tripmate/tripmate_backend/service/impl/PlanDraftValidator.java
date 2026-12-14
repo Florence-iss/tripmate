@@ -139,6 +139,9 @@ public class PlanDraftValidator {
 					stop.latitude(), stop.longitude(), stop.photoPlaceId(), stop.photoCredit()));
 		}
 
+		if (problems.isEmpty()) {
+			stops = DayOrder.farthestFirst(stops, stay); // farthest from the hotel first, ending near it
+		}
 		Budget budget = prices == null ? null : costs.dayBudget(stops, prices, request, pricing, stay);
 		Weather weather = new Weather(d.weatherSummary() == null ? "" : d.weatherSummary().trim(),
 				d.minTempC(), d.maxTempC());

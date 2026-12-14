@@ -122,6 +122,10 @@ Code is in `src/main/java/com/tripmate/tripmate_backend/`, split into `controlle
    already used earlier in the trip (same Google ID, even under another name), and adds map locations → `PlanDraftValidator` checks it, including that every price is within a
    sensible SGD range (one retry if it fails).
    AI off: `SamplePlanBuilder` makes a placeholder plan in the country's currency.
+   With a located hotel (`stayAt` found), `DayOrder` then puts each day's stops farthest from the hotel first and
+   nearest last (owner's wish, 2026-12-14), keeping the day's arrival times as slots; a day keeps Claude's order if
+   that would send someone to a place that's closed (or closing within 30 min) at its new time, going by Google's
+   hours text. Claude is asked for this order too, and added stops reorder the whole day the same way.
 2. `DailyCostCalculator` works out each day: entry fees and meals × travellers, transport from real
    distances between stops (taxis/cars shared 4 per car, legs under 1 km walked). Unit prices are Claude's
    estimates (no free real price source), but all maths is done in the backend.

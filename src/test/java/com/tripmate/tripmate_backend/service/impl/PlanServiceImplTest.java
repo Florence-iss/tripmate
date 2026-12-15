@@ -171,8 +171,8 @@ class PlanServiceImplTest {
 		PlanServiceImpl service = new PlanServiceImpl(Optional.of(neverCalled), noPlaceCheck, validator, noLiveData,
 				samplePlan, limiter);
 
-		assertThat(service.createPlan(KYOTO_2_DAYS, "user-1").notice()).contains("used today's 5 AI plans");
-		assertThat(service.createPlan(KYOTO_2_DAYS, "user-2").notice()).contains("AI plans for today are all used");
+		assertThat(service.createPlan(KYOTO_2_DAYS, "user-1").notice()).contains("used your 5 AI plans for the last 24 hours");
+		assertThat(service.createPlan(KYOTO_2_DAYS, "user-2").notice()).contains("AI plans are all used for now");
 	}
 
 	// --- Failed AI plans and the daily allowance ---

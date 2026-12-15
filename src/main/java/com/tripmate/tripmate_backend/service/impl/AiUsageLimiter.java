@@ -3,6 +3,7 @@ package com.tripmate.tripmate_backend.service.impl;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,6 +27,14 @@ public class AiUsageLimiter {
 	}
 
 	static final Duration WINDOW = Duration.ofHours(24);
+
+	/**
+	 * What one user has left of this kind right now: {@code left} of {@code limit} (0 when the app's own cap is
+	 * reached too), and when the next one frees up ({@code availableAt}, null while some are left). Each use stops
+	 * counting 24 hours after it was made, so "next" is when enough old ones have aged out.
+	 */
+	public record Allowance(int limit, int left, OffsetDateTime availableAt, boolean appFull) {
+	}
 
 	private final AiUsageRepository usage;
 	private final int perUser;
@@ -60,6 +69,32 @@ public class AiUsageLimiter {
 	/** How many of this kind the whole app may have per 24 hours. */
 	public int perApp(Kind kind) {
 		return kind == Kind.PLAN ? perApp : packingPerApp;
+	}
+
+	/** See {@link Allowance}. Read-only. */
+	@Transactional(readOnly = true)
+	public Allowance allowance(Kind kind, String userId) {
+		OffsetDateTime now = OffsetDateTime.now(clock);
+		OffsetDateTime since = now.minus(WINDOW);
+		List<OffsetDateTime> mine = usage.userTimesSince(kind, userId, since);
+		List<OffsetDateTime> everyone = usage.timesSince(kind, since);
+		int userLimit = perUser(kind);
+		boolean appFull = everyone.size() >= perApp(kind);
+		int left = appFull ? 0 : Math.max(0, userLimit - mine.size());
+		if (left > 0) {
+			return new Allowance(userLimit, left, null, false);
+		}
+		OffsetDateTime userFree = freeAt(mine, userLimit, now);
+		OffsetDateTime appFree = freeAt(everyone, perApp(kind), now);
+		return new Allowance(userLimit, 0, userFree.isAfter(appFree) ? userFree : appFree, appFull);
+	}
+
+	/** When fewer than {@code limit} of these (oldest first) are still inside the window; now if already so. */
+	private static OffsetDateTime freeAt(List<OffsetDateTime> times, int limit, OffsetDateTime now) {
+		if (times.size() < limit) {
+			return now;
+		}
+		return times.get(times.size() - limit).plus(WINDOW); // that one leaving makes room for one more
 	}
 
 	/** Records one AI plan for the user if both limits allow it. */

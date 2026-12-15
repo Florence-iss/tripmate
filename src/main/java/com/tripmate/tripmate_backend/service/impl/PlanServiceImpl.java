@@ -117,10 +117,10 @@ public class PlanServiceImpl implements PlanService {
 		}
 		return switch (limiter.tryUse(userId)) {
 			case ALLOWED -> null;
-			case USER_LIMIT -> "You've used today's " + limiter.perUser(AiUsageEntity.Kind.PLAN)
-					+ " AI plans, so this is a free sample plan. You can make more AI plans tomorrow.";
-			case APP_LIMIT -> "TripMate's AI plans for today are all used, so this is a free sample plan."
-					+ " Please try again tomorrow.";
+			// The app adds when the next AI plan will be ready (in the traveller's own time), from /account/ai-allowance
+			case USER_LIMIT -> "You've used your " + limiter.perUser(AiUsageEntity.Kind.PLAN)
+					+ " AI plans for the last 24 hours, so this is a free sample plan.";
+			case APP_LIMIT -> "TripMate's AI plans are all used for now, so this is a free sample plan.";
 		};
 	}
 

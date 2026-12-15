@@ -124,11 +124,11 @@ public class PackingServiceImpl implements PackingService {
 		}
 		switch (limiter.tryUse(Kind.PACKING, userId)) {
 			case USER_LIMIT -> {
-				return MustPack.none("You've made today's " + limiter.perUser(Kind.PACKING)
-						+ " new AI packing lists. You can make more tomorrow.");
+				return MustPack.none("You've made your " + limiter.perUser(Kind.PACKING)
+						+ " new AI packing lists for the last 24 hours.");
 			}
 			case APP_LIMIT -> {
-				return MustPack.none("TripMate's AI packing lists for today are all used. Please try again tomorrow.");
+				return MustPack.none("TripMate's AI packing lists are all used for now.");
 			}
 			case ALLOWED -> {
 			}

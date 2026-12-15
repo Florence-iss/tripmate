@@ -96,6 +96,10 @@ Saved trips (login required, `Authorization: Bearer <Supabase access token>`): `
 `GET /trips` (list), `GET /trips/{id}` (open), `PUT /trips/{id}` (replace its plan, e.g. after adding a stop), `DELETE /trips/{id}`. Each user only ever sees their own trips
 (owner = the ticket's `sub`); someone else's trip is a 404. Max 100 trips per user. `POST /plan` stays open.
 
+`GET /account/ai-allowance` (login needed, read-only): AI plans and new AI packing lists left for this login
+(`AiUsageLimiter.allowance`), and when the next frees up. Limits are a rolling 24 hours, so that's when enough
+old uses turn 24 hours old; the app shows it in the traveller's own time under the buttons and the limit notices.
+
 `POST /account/more-plans` (login needed): the "I'd like more AI plans" button under the daily-limit notice;
 counted once per person per day as `MORE_PLANS_WANTED` ("Asked for more AI plans" on the admin page), to judge
 whether a paid plan is worth building. Nothing about the person is stored.

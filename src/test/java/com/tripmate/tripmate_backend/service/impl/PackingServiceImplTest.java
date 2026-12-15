@@ -112,7 +112,7 @@ class PackingServiceImplTest {
 
 		PackingList list = service.packingList(KYOTO_3_DAYS, "user-1");
 
-		assertThat(list.mustPackNote()).contains("today's 10 new AI packing lists");
+		assertThat(list.mustPackNote()).contains("your 10 new AI packing lists for the last 24 hours");
 		verify(packingAi, never()).draftPackingList(any(), any(), any());
 	}
 

@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
@@ -90,5 +91,52 @@ class AiUsageLimiterTest {
 
 		assertThat(limiter.tryUse(Kind.PACKING, "user-1")).isEqualTo(AiUsageLimiter.Decision.USER_LIMIT);
 		verify(repo, never()).save(any());
+	}
+
+	private static OffsetDateTime at(String time) {
+		return OffsetDateTime.parse("2026-10-" + time + "Z");
+	}
+
+	@Test
+	void allowanceSaysHowManyAreLeft() {
+		when(repo.userTimesSince(Kind.PLAN, "user-1", DAY_AGO)).thenReturn(List.of(at("23T09:00:00"), at("23T10:00:00")));
+		when(repo.timesSince(Kind.PLAN, DAY_AGO)).thenReturn(List.of(at("23T09:00:00"), at("23T10:00:00")));
+
+		assertThat(limiter.allowance(Kind.PLAN, "user-1")).isEqualTo(new AiUsageLimiter.Allowance(5, 3, null, false));
+	}
+
+	@Test
+	void whenAllAreUsedTheNextIsReady24HoursAfterTheOldest() {
+		List<OffsetDateTime> five = List.of(at("22T13:30:00"), at("22T18:00:00"), at("23T08:00:00"),
+				at("23T09:00:00"), at("23T11:00:00"));
+		when(repo.userTimesSince(Kind.PLAN, "user-1", DAY_AGO)).thenReturn(five);
+		when(repo.timesSince(Kind.PLAN, DAY_AGO)).thenReturn(five);
+
+		assertThat(limiter.allowance(Kind.PLAN, "user-1"))
+				.isEqualTo(new AiUsageLimiter.Allowance(5, 0, at("23T13:30:00"), false));
+	}
+
+	@Test
+	void afterTheLimitIsLoweredTheNextWaitsUntilEnoughHaveAgedOut() {
+		// 7 used, limit now 5: three must age out, so the third oldest decides
+		List<OffsetDateTime> seven = List.of(at("22T13:00:00"), at("22T14:00:00"), at("22T15:00:00"),
+				at("22T16:00:00"), at("22T17:00:00"), at("22T18:00:00"), at("22T19:00:00"));
+		when(repo.userTimesSince(Kind.PLAN, "user-1", DAY_AGO)).thenReturn(seven);
+		when(repo.timesSince(Kind.PLAN, DAY_AGO)).thenReturn(seven);
+
+		assertThat(limiter.allowance(Kind.PLAN, "user-1").availableAt()).isEqualTo(at("23T15:00:00"));
+	}
+
+	@Test
+	void whenTheWholeAppIsFullNobodyHasAnyLeftUntilItFreesUp() {
+		List<OffsetDateTime> thirty = new java.util.ArrayList<>();
+		for (int m = 0; m < 30; m++) {
+			thirty.add(at("22T14:00:00").plusMinutes(m));
+		}
+		when(repo.userTimesSince(Kind.PLAN, "user-1", DAY_AGO)).thenReturn(List.of());
+		when(repo.timesSince(Kind.PLAN, DAY_AGO)).thenReturn(thirty);
+
+		assertThat(limiter.allowance(Kind.PLAN, "user-1"))
+				.isEqualTo(new AiUsageLimiter.Allowance(5, 0, at("23T14:00:00"), true));
 	}
 }

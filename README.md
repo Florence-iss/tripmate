@@ -7,6 +7,13 @@ local food, entry fees, opening hours, weather and a budget for each day.
 
 **Try it free: [tripmate-app.expo.app](https://tripmate-app.expo.app)**
 
+| | |
+|---|---|
+| **Live app** | [tripmate-app.expo.app](https://tripmate-app.expo.app) |
+| **Backend (this repo)** | Java 21 · Spring Boot · PostgreSQL · Claude API · Google Places API |
+| **App code** | [github.com/Florence-iss/tripmate-app](https://github.com/Florence-iss/tripmate-app) (React Native · Expo · TypeScript) |
+| **Login and hosting** | Supabase Auth · Render (Docker) · Expo Hosting |
+
 ## What it does
 - Day-by-day plans with real places: the AI suggests each place, then it is checked on Google Places for its
   real name, opening hours and photos

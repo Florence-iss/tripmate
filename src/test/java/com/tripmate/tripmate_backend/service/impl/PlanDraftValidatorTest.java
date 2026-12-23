@@ -13,7 +13,6 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import com.tripmate.tripmate_backend.model.PriceList;
 import com.tripmate.tripmate_backend.model.AiPlanDraft;
 import com.tripmate.tripmate_backend.model.TripPlan;
 

@@ -1,0 +1,119 @@
+{
+  "properties": [
+    {
+      "name": "tripmate.ai.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Whether Claude writes the plans. Off = the free sample plan."
+    },
+    {
+      "name": "tripmate.ai.provider",
+      "type": "java.lang.String",
+      "description": "How to reach Claude: anthropic or bedrock."
+    },
+    {
+      "name": "tripmate.ai.model",
+      "type": "java.lang.String",
+      "description": "Claude model to use. Empty = Claude Opus 5.5."
+    },
+    {
+      "name": "tripmate.ai.anthropic-api-key",
+      "type": "java.lang.String",
+      "description": "Anthropic API key. Set it through ANTHROPIC_API_KEY."
+    },
+    {
+      "name": "tripmate.ai.region",
+      "type": "java.lang.String",
+      "description": "AWS region, for Bedrock only."
+    },
+    {
+      "name": "tripmate.ai.aws-profile",
+      "type": "java.lang.String",
+      "description": "AWS profile, for Bedrock only. Empty = the normal AWS login chain."
+    },
+    {
+      "name": "tripmate.ai.effort",
+      "type": "java.lang.String",
+      "description": "How hard Claude thinks: low, medium, high, xhigh or max. Empty = the model's default."
+    },
+    {
+      "name": "tripmate.ai.limit-per-user",
+      "type": "java.lang.Integer",
+      "description": "Real AI plans per user per rolling 24 hours."
+    },
+    {
+      "name": "tripmate.ai.limit-per-app",
+      "type": "java.lang.Integer",
+      "description": "Real AI plans for the whole app per rolling 24 hours."
+    },
+    {
+      "name": "tripmate.ai.packing-limit-per-user",
+      "type": "java.lang.Integer",
+      "description": "New AI packing lists per user per rolling 24 hours."
+    },
+    {
+      "name": "tripmate.ai.packing-limit-per-app",
+      "type": "java.lang.Integer",
+      "description": "New AI packing lists for the whole app per rolling 24 hours."
+    },
+    {
+      "name": "tripmate.places.api-key",
+      "type": "java.lang.String",
+      "description": "Google Places API key. Set it through GOOGLE_PLACES_API_KEY. Empty = places are not checked."
+    },
+    {
+      "name": "tripmate.places.cache-days",
+      "type": "java.lang.Integer",
+      "description": "Days a checked Google place is kept in the database."
+    },
+    {
+      "name": "tripmate.places.suggest-limit-per-day",
+      "type": "java.lang.Integer",
+      "description": "Google calls for hotel and place hints per UTC day."
+    },
+    {
+      "name": "tripmate.photos.limit-per-day",
+      "type": "java.lang.Integer",
+      "description": "Google photo calls per UTC day."
+    },
+    {
+      "name": "tripmate.stops.add-limit-per-day",
+      "type": "java.lang.Integer",
+      "description": "Uncached Google checks for stops travellers add themselves, per UTC day."
+    },
+    {
+      "name": "tripmate.food.home-limit-per-day",
+      "type": "java.lang.Integer",
+      "description": "Google searches for food from home per UTC day."
+    },
+    {
+      "name": "tripmate.auth.supabase-url",
+      "type": "java.lang.String",
+      "description": "Supabase project URL. Empty = login is off."
+    },
+    {
+      "name": "tripmate.auth.jwt-secret",
+      "type": "java.lang.String",
+      "description": "Shared signing secret, for older Supabase projects only."
+    },
+    {
+      "name": "tripmate.auth.supabase-secret-key",
+      "type": "java.lang.String",
+      "description": "Supabase secret key, used on the server only. Set it through SUPABASE_SECRET_KEY."
+    },
+    {
+      "name": "tripmate.admin.emails",
+      "type": "java.lang.String",
+      "description": "Logins that may open the admin page, comma-separated. Empty = nobody."
+    },
+    {
+      "name": "tripmate.web.allowed-origins",
+      "type": "java.util.List<java.lang.String>",
+      "description": "Websites allowed to call this API from a browser, comma-separated. * patterns allowed."
+    },
+    {
+      "name": "tripmate.weather.contact",
+      "type": "java.lang.String",
+      "description": "Contact sent to MET Norway with each forecast request, as their terms require."
+    }
+  ]
+}
